@@ -54,6 +54,23 @@ describe("Typst compile command editor target", () => {
     expect(fs.readFileSync(files[1], "utf8")).toBe("second accepted save");
     expect(main.runCompilation).toHaveBeenCalledOnceWith(files[1]);
   });
+
+  it("submits both documents even when the first document finishes saving last", async () => {
+    const save = first.save.bind(first);
+    let release;
+    spyOn(first, "save").and.callFake(async () => {
+      await new Promise((resolve) => (release = resolve));
+      return save();
+    });
+    const earlier = main.compile({ context: { documentItem: first, embeddedEditor: first } });
+    try {
+      await main.compile({ context: { documentItem: second, embeddedEditor: second } });
+    } finally {
+      release();
+      await earlier;
+    }
+    expect(main.runCompilation.calls.allArgs()).toEqual([[files[1]], [files[0]]]);
+  });
   it("watches the dispatch editor instead of the active file", async () => {
     await lumine.commands.dispatch(first.element, "typst-tools:watch");
     expect(main.isCompileOnSaveEnabledForFile(files[0])).toBe(true);

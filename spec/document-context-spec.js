@@ -56,6 +56,30 @@ describe("Typst document commands with shared Tasks controls", () => {
     expect(main.runCompilation).toHaveBeenCalledOnceWith(sourcePath);
   });
 
+  it("uses a renamed PDF's verified source and does not fall back while resolution is pending", async () => {
+    const actual = path.join(directory, "actual.typ");
+    await fs.writeFile(actual, "Actual source\n");
+    const target = jasmine.createSpy("getResolvedBuildTarget").and.returnValue(null);
+    pdfItem.getResolvedBuildTarget = target;
+    main.build.associateArtifact({ providerId: "typst-tools", filePath: sourcePath }, pdfPath);
+    await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
+    expect(main.runCompilation).not.toHaveBeenCalled();
+    target.and.returnValue({ providerId: "latex-tools", filePath: actual });
+    await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
+    expect(main.runCompilation).not.toHaveBeenCalled();
+    target.and.returnValue({ providerId: "typst-tools", filePath: actual });
+    await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
+    expect(main.runCompilation).toHaveBeenCalledOnceWith(actual);
+  });
+
+  it("honors the Tasks association for a PDF without a viewer binding", async () => {
+    const actual = path.join(directory, "actual.typ");
+    await fs.writeFile(actual, "Actual source\n");
+    main.build.associateArtifact({ providerId: "typst-tools", filePath: actual }, pdfPath);
+    await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
+    expect(main.runCompilation).toHaveBeenCalledOnceWith(actual);
+  });
+
   it("uses the saved PDF context while another document is active", async () => {
     const other = await lumine.workspace.open(undefined, { split: "right" });
     try {

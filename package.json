@@ -96,7 +96,7 @@
     },
     "additionalArgs": {
       "title": "Additional Arguments",
-      "description": "Additional command-line arguments passed to typst compile/watch.",
+      "description": "Additional Typst compiler options such as --root, --input and --pages. Typst Tools manages the source, output and dependency paths.",
       "type": "array",
       "items": {
         "type": "string"

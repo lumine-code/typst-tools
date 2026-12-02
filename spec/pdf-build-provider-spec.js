@@ -4,6 +4,7 @@ const os = require("node:os");
 const childProcess = require("node:child_process");
 const { EventEmitter } = require("node:events");
 const { PassThrough } = require("node:stream");
+const { Disposable } = require("lumine");
 
 describe("Typst's PDF build provider", () => {
   let main, buildMain, backend, provider, directory, source, output, children, leases;
@@ -14,7 +15,7 @@ describe("Typst's PDF build provider", () => {
     leases = [];
     const nativeSpawn = childProcess.spawn;
     spyOn(childProcess, "spawn").and.callFake((command, ...args) => {
-      if (command !== "owned-typst") return nativeSpawn.call(childProcess, command, ...args);
+      if (command !== "typst") return nativeSpawn.call(childProcess, command, ...args);
       const child = new EventEmitter();
       child.stdout = new PassThrough();
       child.stderr = new PassThrough();
@@ -29,7 +30,7 @@ describe("Typst's PDF build provider", () => {
     backend = buildMain.provideTasks();
     main = (await lumine.packages.activatePackage("typst-tools")).mainModule;
     provider = main.providePdfBuildProvider();
-    spyOn(main, "resolveTypstPath").and.returnValue({ exePath: "owned-typst", extraArgs: [] });
+    spyOn(main, "resolveTypstPath").and.returnValue({ exePath: "typst", extraArgs: [] });
     directory = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), "typst-pdf-provider-")),
     );
@@ -62,15 +63,17 @@ describe("Typst's PDF build provider", () => {
 
   function holdStat(filePath = source) {
     const nativeStat = fs.promises.stat;
-    let release;
+    let release, enter;
+    const entered = new Promise((resolve) => (enter = resolve));
     spyOn(fs.promises, "stat").and.callFake((candidate, ...args) =>
       candidate === filePath
         ? new Promise((resolve) => {
             release = resolve;
+            enter();
           })
         : nativeStat.call(fs.promises, candidate, ...args),
     );
-    return () => release({ isFile: () => true });
+    return { entered, release: () => release({ isFile: () => true }) };
   }
 
   it("exchanges a stable provider through the PDF service contract", () => {
@@ -121,6 +124,57 @@ describe("Typst's PDF build provider", () => {
     expect(await provider.resolveSource(output, { sourcePath: source })).toBeNull();
   });
 
+  it("resolves shared output ownership through a directory alias before a same-name source", async () => {
+    const rendered = path.join(directory, "rendered");
+    const alias = path.join(directory, "alias");
+    fs.mkdirSync(rendered);
+    fs.symlinkSync(rendered, alias, process.platform === "win32" ? "junction" : "dir");
+    leases.push(new Disposable(() => fs.unlinkSync(alias)));
+    fs.writeFileSync(path.join(rendered, "published.typ"), "Adjacent document\n");
+    const custom = path.join(rendered, "published.pdf");
+    backend.associateArtifact({ providerId: "typst-tools", filePath: source }, custom);
+
+    expect(await provider.resolveSource(path.join(alias, "published.pdf"))).toBe(source);
+  });
+
+  it("rebinds output activity as Tasks backends arrive and retire", async () => {
+    function observe(service) {
+      const reports = [];
+      spyOn(service, "observeArtifactActivity").and.callFake((filePath, callback) => {
+        const dispose = jasmine.createSpy("dispose artifact observer");
+        reports.push({ filePath, callback, dispose });
+        return new Disposable(dispose);
+      });
+      return reports;
+    }
+    const reports = observe(backend);
+    const seen = jasmine.createSpy("activity");
+    const observation = provider.observeBuilding(output, seen);
+    leases.push(observation);
+    expect(reports[0].filePath).toBe(output);
+    reports[0].callback(false);
+    const other = new backend.constructor();
+    const otherReports = observe(other);
+    const edge = main.consumeTasks(other);
+    try {
+      expect(reports[0].dispose).toHaveBeenCalledTimes(1);
+      expect(otherReports[0].filePath).toBe(output);
+      otherReports[0].callback(true);
+      reports[0].callback(false);
+      edge.dispose();
+      expect(otherReports[0].dispose).toHaveBeenCalledTimes(1);
+      expect(reports[1].filePath).toBe(output);
+      reports[1].callback(false);
+      reports[0].callback(true);
+      expect(seen.calls.allArgs()).toEqual([[false], [true], [false]]);
+    } finally {
+      edge.dispose();
+      observation.dispose();
+      await other.dispose();
+    }
+    expect(reports[1].dispose).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps availability and busy checks free of filesystem and compiler discovery", () => {
     const lookup = spyOn(fs, "existsSync").and.throwError("No synchronous discovery");
     const stat = spyOn(fs.promises, "stat").and.throwError("No asynchronous discovery");
@@ -138,10 +192,16 @@ describe("Typst's PDF build provider", () => {
     const second = path.join(directory, "second.typ");
     fs.writeFileSync(second, "Second document\n");
     const builds = jasmine.createSpy("build changes");
-    leases.push(provider.onDidChangeBuilds(builds));
+    const activity = [];
+    leases.push(
+      provider.onDidChangeBuilds(builds),
+      provider.observeBuilding(output, (building) => activity.push(building)),
+    );
+    await conditionPromise(() => activity.at(-1) === false, "initial PDF activity");
     const firstJob = provider.build(source);
     const secondJob = provider.build(second);
     await conditionPromise(() => firstJob.state === "running" && secondJob.state === "running");
+    await conditionPromise(() => activity.at(-1) === true, "active PDF reservation");
     expect(provider.canBuild(source)).toBeFalse();
     expect(provider.build(source)).toBeNull();
     expect(provider.isBuilding(output)).toBeTrue();
@@ -149,6 +209,8 @@ describe("Typst's PDF build provider", () => {
     expect(provider.isBuilding(path.join(directory, "unrelated.pdf"))).toBeFalse();
     firstJob.process.emit("close", 0, null);
     await firstJob.completion;
+    await conditionPromise(() => activity.at(-1) === false, "retired PDF reservation");
+    expect(activity).toEqual([false, true, false]);
     expect(provider.isBuilding(output)).toBeFalse();
     expect(provider.canBuild(source)).toBeTrue();
     expect(provider.isBuilding(second.replace(/\.typ$/, ".pdf"))).toBeTrue();
@@ -268,9 +330,10 @@ describe("Typst's PDF build provider", () => {
   });
 
   it("aborts source lookup when its filesystem result arrives after cancellation", async () => {
-    const release = holdStat();
+    const { entered, release } = holdStat();
     const controller = new AbortController();
     const pending = provider.resolveSource(output, { signal: controller.signal });
+    await entered;
     controller.abort();
     release();
     await expectAsync(pending).toBeRejectedWithError();
@@ -279,8 +342,9 @@ describe("Typst's PDF build provider", () => {
   it("rejects a source result when metadata changes during its filesystem check", async () => {
     const custom = path.join(directory, "custom.pdf");
     backend.associateArtifact({ providerId: "typst-tools", filePath: source }, custom);
-    const release = holdStat();
+    const { entered, release } = holdStat();
     const pending = provider.resolveSource(custom);
+    await entered;
     const foreign = backend.registerProvider({
       id: "foreign",
       name: "Foreign",
@@ -294,16 +358,18 @@ describe("Typst's PDF build provider", () => {
   });
 
   it("drops pending source results when its backend generation disappears", async () => {
-    const release = holdStat();
+    const { entered, release } = holdStat();
     const pending = provider.resolveSource(output);
+    await entered;
     await lumine.packages.deactivatePackage("tasks");
     release();
     expect(await pending).toBeNull();
   });
 
   it("keeps retained payloads inert after retirement and reacquires a fresh package generation", async () => {
-    const release = holdStat();
+    const { entered, release } = holdStat();
     const pending = provider.resolveSource(output);
+    await entered;
     const sources = jasmine.createSpy("retired source event");
     leases.push(provider.onDidChangeSources(sources));
     await lumine.packages.deactivatePackage("typst-tools");

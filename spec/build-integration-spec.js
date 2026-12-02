@@ -16,7 +16,7 @@ describe("Typst compilation through Tasks", () => {
     leases = [];
     const nativeSpawn = childProcess.spawn;
     spawn = spyOn(childProcess, "spawn").and.callFake((command, ...args) => {
-      if (command !== "owned-typst") return nativeSpawn.call(childProcess, command, ...args);
+      if (command !== "typst") return nativeSpawn.call(childProcess, command, ...args);
       const child = new EventEmitter();
       child.stdout = new PassThrough();
       child.stderr = new PassThrough();
@@ -40,7 +40,7 @@ describe("Typst compilation through Tasks", () => {
     service = build.mainModule.provideTasks();
     main = (await lumine.packages.activatePackage("typst-tools")).mainModule;
     expect(main.build).toBe(service);
-    spyOn(main, "resolveTypstPath").and.returnValue({ exePath: "owned-typst", extraArgs: [] });
+    spyOn(main, "resolveTypstPath").and.returnValue({ exePath: "typst", extraArgs: [] });
     directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "typst-build-")));
     source = path.join(directory, "main.typ");
     imported = path.join(directory, "imported.typ");
@@ -137,33 +137,40 @@ describe("Typst compilation through Tasks", () => {
     lumine.config.set("typst-tools.fontPaths", [path.join(directory, "Fonts")]);
     lumine.config.set("typst-tools.outputFormat", "svg");
     lumine.config.set("typst-tools.additionalArgs", ["--root", directory]);
-    main.resolveTypstPath.and.returnValue({ exePath: "owned-typst", extraArgs: ["--owned"] });
+    main.resolveTypstPath.and.returnValue({ exePath: "typst", extraArgs: ["--owned"] });
     const job = await started();
     const compilerCall = spawn.calls
       .all()
-      .filter((call) => call.args[0] === "owned-typst")
+      .filter((call) => call.args[0] === "typst")
       .at(-1);
     expect(compilerCall.args.slice(0, 2)).toEqual([
-      "owned-typst",
+      "typst",
       [
         "--owned",
         "compile",
-        "--font-path",
-        path.join(directory, "Fonts"),
+        `--font-path=${path.join(directory, "Fonts")}`,
         "--format",
         "svg",
-        "--root",
-        directory,
+        `--root=${directory}`,
+        "--",
         "main.typ",
+        "main-{0p}.svg",
       ],
     ]);
     expect(compilerCall.args[2].cwd).toBe(directory);
-    expect(job.artifacts).toEqual([
-      { path: source.replace(/\.typ$/, ".svg"), kind: "svg", sourcePath: source },
-    ]);
+    expect(job.artifacts).toEqual([]);
     expect(main.isBuilding(source)).toBeTrue();
+    for (const page of [1, 2])
+      fs.writeFileSync(path.join(directory, `main-${page}.svg`), "<svg/>\n");
     await finish(job);
     expect(job.state).toBe("passed");
+    expect(job.artifacts).toEqual(
+      [1, 2].map((page) => ({
+        path: path.join(directory, `main-${page}.svg`),
+        kind: "svg",
+        sourcePath: source,
+      })),
+    );
     expect(main.isBuilding(source)).toBeFalse();
   });
 
@@ -211,13 +218,16 @@ describe("Typst compilation through Tasks", () => {
   it("opens the successful execution's actual PDF independently of the active document and format", async () => {
     const output = path.join(directory, "rendered output", "wynik ą.pdf");
     fs.mkdirSync(path.dirname(output));
-    fs.writeFileSync(output, "%PDF-1.7\nCompiled document\n");
     const nativePrepare = main.prepareBuild.bind(main);
-    spyOn(main, "prepareBuild").and.callFake((filePath) => ({
-      ...nativePrepare(filePath),
+    spyOn(main, "prepareBuild").and.callFake(async (filePath, ...args) => ({
+      ...(await nativePrepare(filePath, ...args)),
+      outputPath: output,
+      outputTemplate: output,
+      exclusiveOutput: output,
       artifacts: [{ path: output, kind: "pdf", sourcePath: filePath }],
     }));
     const job = await started();
+    fs.writeFileSync(output, "%PDF-1.7\nCompiled document\n");
     await finish(job);
     expect(service.getActions(job)).toEqual([
       {
@@ -243,9 +253,9 @@ describe("Typst compilation through Tasks", () => {
     );
   });
 
-  it("offers Open PDF after a no-op build and keeps action metadata queries free of filesystem I/O", async () => {
-    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nExisting output\n");
+  it("offers Open PDF after new output and keeps action metadata queries free of filesystem I/O", async () => {
     const job = await started();
+    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nNew output\n");
     await finish(job);
     const stat = spyOn(fs.promises, "stat").and.throwError("Metadata queries must not read files");
     const exists = spyOn(fs, "existsSync").and.throwError("Metadata queries must not read files");
@@ -256,6 +266,32 @@ describe("Typst compilation through Tasks", () => {
     stat.and.callThrough();
     exists.and.callThrough();
   });
+
+  it("does not publish an unchanged old PDF when arguments select SVG", async () => {
+    const pdf = source.replace(/\.typ$/, ".pdf");
+    fs.writeFileSync(pdf, "%PDF-1.7\nExisting output\n");
+    lumine.config.set("typst-tools.additionalArgs", ["--format=svg"]);
+    const job = await started();
+    fs.writeFileSync(path.join(directory, "main-1.svg"), "<svg/>\n");
+    await finish(job);
+    expect(job.artifacts).toEqual([
+      { path: source.replace(/\.typ$/, ".svg"), kind: "svg", sourcePath: source },
+    ]);
+    expect(fs.readFileSync(pdf, "utf8")).toBe("%PDF-1.7\nExisting output\n");
+    expect(service.getActions(job)).toEqual([]);
+  });
+
+  for (const argument of ["alternate.typ", "--", "--deps", "--make-deps", "--timings"]) {
+    it(`rejects ${argument} in additional arguments before starting the compiler`, async () => {
+      const input = fs.readFileSync(source);
+      lumine.config.set("typst-tools.additionalArgs", [argument]);
+      const job = main.runCompilation(source);
+      await job.completion;
+      expect(job.state).toBe("failed");
+      expect(children).toEqual([]);
+      expect(fs.readFileSync(source)).toEqual(input);
+    });
+  }
 
   for (const unavailable of ["missing", "empty", "directory"])
     it(`omits Open PDF when the declared output is ${unavailable}`, async () => {
@@ -288,8 +324,8 @@ describe("Typst compilation through Tasks", () => {
 
   it("reports a PDF removed after compilation through the shared action error channel", async () => {
     const output = source.replace(/\.typ$/, ".pdf");
-    fs.writeFileSync(output, "%PDF-1.7\nCompiled output\n");
     const job = await started();
+    fs.writeFileSync(output, "%PDF-1.7\nCompiled output\n");
     await finish(job);
     fs.unlinkSync(output);
     const error = spyOn(lumine.notifications, "addError");
@@ -302,8 +338,8 @@ describe("Typst compilation through Tasks", () => {
   });
 
   it("keeps output-opening errors on the shared action error channel without duplicate notifications", async () => {
-    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nCompiled output\n");
     const job = await started();
+    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nCompiled output\n");
     await finish(job);
     spyOn(lumine.workspace, "open").and.rejectWith(new Error("Cannot open this PDF"));
     const error = spyOn(lumine.notifications, "addError");
@@ -316,8 +352,8 @@ describe("Typst compilation through Tasks", () => {
   for (const retirement of ["removed log", "provider", "backend"])
     it(`does not open a PDF when its ${retirement} retires during the action's file check`, async () => {
       const output = source.replace(/\.typ$/, ".pdf");
-      fs.writeFileSync(output, "%PDF-1.7\nCompiled output\n");
       const job = await started();
+      fs.writeFileSync(output, "%PDF-1.7\nCompiled output\n");
       await finish(job);
       const nativeStat = fs.promises.stat;
       let release;
@@ -345,8 +381,8 @@ describe("Typst compilation through Tasks", () => {
     });
 
   it("cancels a pending PDF open when its execution log is removed", async () => {
-    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nCompiled output\n");
     const job = await started();
+    fs.writeFileSync(source.replace(/\.typ$/, ".pdf"), "%PDF-1.7\nCompiled output\n");
     await finish(job);
     let release, signal;
     spyOn(lumine.workspace, "open").and.callFake((_filePath, options) => {
@@ -412,6 +448,15 @@ describe("Typst compilation through Tasks", () => {
     expect(job.state).toBe("failed");
     expect(job.diagnostics[0].excerpt).toBe("Compilation failed (exit code 7)");
     expect(job.diagnostics[0].location.file).toBe(source);
+  });
+
+  it("keeps historical diagnostics but drops a report whose literal import changed during compilation", async () => {
+    fs.writeFileSync(source, '#include "imported.typ"\n');
+    const job = await started();
+    fs.writeFileSync(imported, "Edited imported source\n");
+    await finish(job, "error: old imported diagnostic\n  ┌─ imported.typ:3:5\n  │ ^^^\n", 1);
+    expect(job.diagnostics.map(({ excerpt }) => excerpt)).toEqual(["old imported diagnostic"]);
+    expect(service.getMessages({ providerId: "typst-tools", filePath: source })).toEqual([]);
   });
 
   it("builds independent documents concurrently and scopes cancellation to Typst", async () => {

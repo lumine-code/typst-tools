@@ -32,9 +32,13 @@ If `typst` is not in your PATH, set the full path in the package settings under 
 
 The `tasks` package must be installed and enabled. Typst Tools registers its compiler with the `tasks` service; Tasks owns execution, cancellation, output, diagnostics and compile-on-save observation. Typst Tools supplies compiler settings, parses Typst diagnostics and identifies the output files. Tasks controls are disabled while that service is unavailable.
 
-Manual document builds save their open Typst source before starting the compiler, including requests sent directly through the shared service.
+Manual document builds save their open Typst source before starting the compiler, including requests sent directly through the shared service. Set **Output Format** to PDF, PNG or SVG. PNG and SVG builds produce numbered files for multiple pages and use the document basename for a single page. When `--open` asks Typst to launch an external viewer, image outputs keep the filenames Typst opened.
 
-Compiler errors and warnings without a source location are attached to the beginning of the main document.
+Use **Additional Arguments** for compiler options such as `--root`, `--input` and `--pages`. A `--format` option overrides **Output Format** for the execution. Typst Tools supplies the input, output and dependency paths so Tasks can reserve them together and report the files the execution produced.
+
+Direct `typst compile` commands in project task definitions also use Tasks output reservations while Typst Tools is active. Tasks reserves the profile while a project command or configured wrapper can write output at an unknown path.
+
+Compiler errors and warnings in the human and short formats retain their source locations. Messages without a location appear at the beginning of the main document.
 
 Tasks provides one shared status control for document builds, running tasks and retained output. Use **Packages > Typst Tools** for compilation, compile-on-save, stopping and PDF/source operations. Those commands act on the source document or the source associated with the focused PDF, so splitting the PDF and source works from either view. Opening output during a build waits for its successful completion. Several documents can compile independently.
 
