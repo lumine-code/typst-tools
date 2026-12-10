@@ -2,7 +2,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { CompositeDisposable } = require("lumine");
+const { CompositeDisposable, Disposable } = require("lumine");
 
 describe("typst-tools observed file opening gestures", () => {
   let list, host, model, chooser, external, scratch, selectedPath, rootPath, items, leases;
@@ -214,16 +214,22 @@ describe("typst-tools observed file opening gestures", () => {
     expect(lumine.packages.isPackageActive("launcher")).toBe(false);
   });
 
-  it("does not ask Launcher to open for an already cancelled action", () => {
+  it("does not start an already cancelled path action", () => {
     const open = spyOn(chooser, "open");
+    const openExternal = spyOn(external, "openExternal");
+    const showInFolder = spyOn(external, "showInFolder");
     const controller = new AbortController();
     const reason = new Error("Opening cancelled");
     controller.abort(reason);
 
-    expect(() =>
-      list.performPathAction({ item: items[1], signal: controller.signal }, "choose-opener"),
-    ).toThrow(reason);
+    for (const mode of ["choose-opener", "open-external", "show-in-folder"]) {
+      expect(() =>
+        list.performPathAction({ item: items[1], signal: controller.signal }, mode),
+      ).toThrow(reason);
+    }
     expect(open).not.toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
+    expect(showInFolder).not.toHaveBeenCalled();
   });
 
   for (const pending of [false, true])
@@ -239,19 +245,68 @@ describe("typst-tools observed file opening gestures", () => {
       expect(lumine.workspace.paneForItem(editor).getPendingItem() === editor).toBe(pending);
     });
 
-  for (const [modifiers, method, command] of [
-    [{ ctrlKey: true, altKey: true }, "openExternal", "open-external"],
-    [{ altKey: true, shiftKey: true }, "showInFolder", "show-in-folder"],
+  for (const [modifiers, method, command, shellMethod] of [
+    [{ ctrlKey: true, altKey: true }, "openExternal", "open-external", "openPath"],
+    [{ altKey: true, shiftKey: true }, "showInFolder", "show-in-folder", "showItemInFolder"],
   ])
-    it("runs " + command + " exactly once for the clicked source file", async () => {
-      const action = spyOn(external, method).and.resolveTo("");
+    it(`runs ${command} handlers and platform fallback for the clicked file`, async () => {
+      const workspaceOpen = spyOn(lumine.workspace, "open");
+      const handler = jasmine.createSpy("declining external handler").and.resolveTo(undefined);
+      leases.add(external.registerHandler({ priority: 100, [method]: handler }));
+
       const result = await click(modifiers);
       expect(result.status).toBe("success");
       expect(result.command).toBe("typst-tools:" + command);
-      expect(action).toHaveBeenCalledOnceWith(selectedPath);
+      expect(handler).toHaveBeenCalledOnceWith(selectedPath);
+      expect(lumine.shell[shellMethod]).toHaveBeenCalledOnceWith(selectedPath);
+      expect(workspaceOpen).not.toHaveBeenCalled();
       expect(lumine.workspace.getPaneItems()).toEqual([]);
       expect(lumine.application.openWindow).not.toHaveBeenCalled();
     });
+
+  it("uses the last live Open External edge and reports when none is available", async () => {
+    await lumine.packages.deactivatePackage("open-external");
+    const workspaceOpen = spyOn(lumine.workspace, "open");
+    function fakeProvider(name) {
+      return {
+        ...jasmine.createSpyObj(name, ["openExternal", "showInFolder"]),
+        registerHandler: () => new Disposable(),
+      };
+    }
+
+    function provide(service) {
+      const lease = lumine.packages.serviceHub.provide("open-external", "1.0.0", service);
+      leases.add(lease);
+      return lease;
+    }
+
+    const first = fakeProvider("first Open External provider");
+    const replacement = fakeProvider("replacement Open External provider");
+    const retired = provide(first);
+    const remaining = provide(first);
+    const newest = provide(replacement);
+    retired.dispose();
+    await model.setKeepOpen(true);
+    expect((await click({ ctrlKey: true, altKey: true })).status).toBe("success");
+    expect(replacement.openExternal).toHaveBeenCalledOnceWith(selectedPath);
+    expect(first.openExternal).not.toHaveBeenCalled();
+
+    newest.dispose();
+    expect((await click({ altKey: true, shiftKey: true })).status).toBe("success");
+    expect(first.showInFolder).toHaveBeenCalledOnceWith(selectedPath);
+    expect(replacement.showInFolder).not.toHaveBeenCalled();
+
+    remaining.dispose();
+    await model.setKeepOpen(false);
+    const result = await click({ ctrlKey: true, altKey: true });
+    expect(result.status).toBe("error");
+    expect(result.error.message).toBe("The Open External service is not available.");
+    expect(host.isVisible()).toBe(true);
+    expect(lumine.packages.isPackageActive("open-external")).toBe(false);
+    expect(workspaceOpen).not.toHaveBeenCalled();
+    expect(lumine.shell.openPath).not.toHaveBeenCalled();
+    expect(lumine.shell.showItemInFolder).not.toHaveBeenCalled();
+  });
 
   it("retains native error state and the picker when a system action fails", async () => {
     spyOn(external, "showInFolder").and.rejectWith(new Error("Reveal failed"));
@@ -259,6 +314,20 @@ describe("typst-tools observed file opening gestures", () => {
     expect(result.status).toBe("error");
     expect(model.getStatus()).toEqual({ type: "error", message: "Reveal failed" });
     expect(host.isVisible()).toBe(true);
+  });
+
+  it("leaves missing-file handling to the Open External provider", async () => {
+    fs.unlinkSync(selectedPath);
+    const handler = jasmine.createSpy("declining external handler");
+    const warn = spyOn(lumine.notifications, "addWarning");
+    leases.add(external.registerHandler({ priority: 100, openExternal: handler }));
+
+    expect((await click({ ctrlKey: true, altKey: true })).status).toBe("success");
+    expect(handler).toHaveBeenCalledOnceWith(selectedPath);
+    expect(warn).toHaveBeenCalledOnceWith("Cannot open a path that is gone", {
+      detail: selectedPath,
+    });
+    expect(lumine.shell.openPath).not.toHaveBeenCalled();
   });
 
   it("ignores clicks on a row retired by filtering", async () => {

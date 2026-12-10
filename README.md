@@ -79,6 +79,7 @@ Actions shown for `.typst-tools-observed-files-list`:
 ## Services
 
 - `launcher` (`^1.0.0`): optionally consumed to choose how and where to open an observed source file in the list's window.
+- `open-external`: consumed to open an observed source file in its default application or reveal it in the file manager.
 - [`tasks`](https://github.com/lumine-code/tasks/blob/master/docs/tasks.md): consumed to register the Typst compiler and run, observe, stop and inspect document builds. Other packages follow this shared service's jobs and artifacts.
 - [`pdf-view.build-provider`](https://github.com/lumine-code/pdf-view/blob/master/docs/pdf-view.build-provider.md): provided so PDF View asks Typst Tools to identify its source and compile it through the shared backend.
 
