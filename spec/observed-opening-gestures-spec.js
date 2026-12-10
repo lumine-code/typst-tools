@@ -139,6 +139,7 @@ describe("typst-tools observed file opening gestures", () => {
   }
 
   it("pushes Launcher for the clicked source file instead of its compile root", async () => {
+    const pane = host.window.getEditorContainer().getActivePane();
     const result = await click({ altKey: true });
     expect(result.status).toBe("success");
     expect(result.command).toBe("typst-tools:open");
@@ -146,6 +147,7 @@ describe("typst-tools observed file opening gestures", () => {
     expect(child.context.path).toBe(selectedPath);
     expect(child.context.path).not.toBe(rootPath);
     expect(child.context.window).toBe(host.window);
+    expect(child.context.pane).toBe(pane);
     expect(child.host.isVisible()).toBe(true);
     expect(host.isVisible()).toBe(false);
     expect(lumine.workspace.getModalTrail()).toEqual(["Observed Files", "Open"]);
@@ -170,6 +172,58 @@ describe("typst-tools observed file opening gestures", () => {
     const result = await finished;
     expect(result.command).toBe("typst-tools:open");
     expect(chooser.pickers.get(host.window).context.path).toBe(selectedPath);
+  });
+
+  it("routes opening through the newest remaining Launcher service edge", async () => {
+    const pane = host.window.getEditorContainer().getActivePane();
+    const options = { path: selectedPath, pane };
+    const first = jasmine.createSpyObj("first Launcher", ["open", "create"]);
+    const replacement = jasmine.createSpyObj("replacement Launcher", ["open", "create"]);
+    first.open.and.resolveTo();
+    replacement.open.and.resolveTo();
+    function provide(service) {
+      const lease = lumine.packages.serviceHub.provide("launcher", "1.0.0", service);
+      leases.add(lease);
+      return lease;
+    }
+
+    const earlier = provide(first);
+    provide(first);
+    earlier.dispose();
+    expect((await click({ altKey: true })).status).toBe("success");
+    expect(first.open).toHaveBeenCalledOnceWith(options);
+
+    const newer = provide(replacement);
+    expect((await click({ altKey: true })).status).toBe("success");
+    expect(replacement.open).toHaveBeenCalledOnceWith(options);
+    expect(first.open).toHaveBeenCalledTimes(1);
+
+    newer.dispose();
+    expect((await click({ altKey: true })).status).toBe("success");
+    expect(first.open.calls.allArgs()).toEqual([[options], [options]]);
+    expect(chooser.pickers.size).toBe(0);
+  });
+
+  it("keeps the observed list visible when the Launcher service is unavailable", async () => {
+    await lumine.packages.deactivatePackage("launcher");
+
+    const result = await click({ altKey: true });
+    expect(result.status).toBe("error");
+    expect(result.error.message).toBe("The Launcher package is not available.");
+    expect(host.isVisible()).toBe(true);
+    expect(lumine.packages.isPackageActive("launcher")).toBe(false);
+  });
+
+  it("does not ask Launcher to open for an already cancelled action", () => {
+    const open = spyOn(chooser, "open");
+    const controller = new AbortController();
+    const reason = new Error("Opening cancelled");
+    controller.abort(reason);
+
+    expect(() =>
+      list.performPathAction({ item: items[1], signal: controller.signal }, "choose-opener"),
+    ).toThrow(reason);
+    expect(open).not.toHaveBeenCalled();
   });
 
   for (const pending of [false, true])
