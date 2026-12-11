@@ -11,7 +11,7 @@ describe("Configured Typst executable paths", () => {
       spyOn(lumine.shell, method).and.returnValue(Promise.resolve());
     spyOn(lumine.application, "openWindow").and.returnValue(Promise.resolve());
     // These tests resolve paths; their placeholder executables are never run.
-    spyOn(childProcess, "execFileSync").and.callFake(() => {
+    spyOn(childProcess, "execFile").and.callFake(() => {
       throw new Error("Owned PATH lookup miss");
     });
     root = await fs.realpath(os.tmpdir());
@@ -46,13 +46,16 @@ describe("Configured Typst executable paths", () => {
     const target = path.join(directory, path.basename(executable));
     await fs.writeFile(target, "owned path fixture");
     lumine.config.set("typst-tools.typstPath", target);
-    expect(main.resolveTypstPath()).toEqual({ exePath: target, extraArgs: [] });
-    expect(childProcess.execFileSync).not.toHaveBeenCalled();
+    expect(await main.resolveTypstPath()).toEqual({ exePath: target, extraArgs: [] });
+    expect(childProcess.execFile).not.toHaveBeenCalled();
   });
 
-  it("preserves the existing command form with extra arguments", () => {
+  it("preserves the existing command form with extra arguments", async () => {
     lumine.config.set("typst-tools.typstPath", `${executable} --owned-option`);
-    expect(main.resolveTypstPath()).toEqual({ exePath: executable, extraArgs: ["--owned-option"] });
-    expect(childProcess.execFileSync).not.toHaveBeenCalled();
+    expect(await main.resolveTypstPath()).toEqual({
+      exePath: executable,
+      extraArgs: ["--owned-option"],
+    });
+    expect(childProcess.execFile).not.toHaveBeenCalled();
   });
 });
