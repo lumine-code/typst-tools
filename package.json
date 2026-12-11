@@ -26,7 +26,6 @@
     "open-external"
   ],
   "files": [
-    "bin",
     "keymaps",
     "lib",
     "menus",
