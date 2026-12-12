@@ -111,7 +111,6 @@ describe("typst-tools", () => {
       spyOn(lumine.workspace.getCenter(), "getActivePaneItem").and.returnValue({
         filePath: pdfFile,
       });
-      spyOn(lumine.workspace, "getTextEditors").and.returnValue([]);
       spyOn(mainModule, "runCompilation");
 
       await mainModule.compile();
@@ -141,7 +140,9 @@ describe("typst-tools", () => {
             }),
         ),
       };
-      spyOn(lumine.workspace, "getTextEditors").and.returnValue([editor]);
+      spyOn(lumine.workspace, "getTextEditorsForPath").and.callFake((file) =>
+        file === typFile ? [editor] : [],
+      );
       editor.isDestroyed = () => false;
       spyOn(mainModule, "runCompilation");
 

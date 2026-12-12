@@ -157,7 +157,7 @@ describe("typst-tools PDF opening notifications", () => {
       mainModule.splitPdfSource();
       expect(mainModule._openPdfDirect.calls.allArgs()).toEqual([
         [output, sourcePath],
-        [output, sourcePath, { split: "right", searchAllPanes: true, pane }],
+        [output, sourcePath, { split: "right", searchAllPanes: "window", pane }],
       ]);
     } finally {
       lumine.config.set("typst-tools.outputFormat", oldFormat);

@@ -91,6 +91,65 @@ describe("Typst document commands with shared Tasks controls", () => {
     }
   });
 
+  it("saves the renamed source through the PDF's own window without scanning the workspace", async () => {
+    const workspace = lumine.workspace;
+    const extra = await workspace.openEditorWindow({ show: false });
+    const pane = extra.getEditorContainer().getActivePane();
+    const copy = await workspace.open(sourcePath, { pane });
+    expect(copy).not.toBe(editor);
+    expect(copy.getBuffer()).toBe(editor.getBuffer());
+    const renamed = path.join(directory, "renamed.typ");
+    copy.getBuffer().setPath(renamed);
+    const context = {
+      documentPane: pane.splitRight({ activate: false }),
+      documentItem: { filePath: renamed.replace(/\.typ$/, ".pdf") },
+    };
+    const scan = spyOn(workspace, "getTextEditors").and.callThrough();
+    const resolve = spyOn(require("node:fs").realpathSync, "native").and.callThrough();
+    expect(main.editorForPath(renamed, context)).toBe(copy);
+    expect(main.editorForPath(renamed, { documentPane: workspace.paneForItem(editor) })).toBe(
+      editor,
+    );
+    expect(scan).not.toHaveBeenCalled();
+    expect(resolve).not.toHaveBeenCalled();
+    spyOn(editor, "save").and.resolveTo();
+    spyOn(copy, "getFileState").and.returnValue("modified");
+    spyOn(copy, "save").and.resolveTo();
+    await main.compile({ context });
+    expect(copy.save).toHaveBeenCalledTimes(1);
+    expect(editor.save).not.toHaveBeenCalled();
+    expect(main.runCompilation).toHaveBeenCalledOnceWith(renamed);
+  });
+
+  it("resolves a PDF source alias through the physical path index before considering other tabs", async () => {
+    const actual = path.join(directory, "actual");
+    const alias = path.join(directory, "alias");
+    await fs.mkdir(actual);
+    const file = path.join(actual, "document.typ");
+    await fs.writeFile(file, "text");
+    await fs.symlink(actual, alias, process.platform === "win32" ? "junction" : "dir");
+    try {
+      editor.getBuffer().setPath(file);
+      const scan = spyOn(lumine.workspace, "getTextEditors").and.callThrough();
+      expect(main.editorForPath(path.join(alias, "document.typ"))).toBe(editor);
+      expect(scan).not.toHaveBeenCalled();
+    } finally {
+      await fs.unlink(alias);
+    }
+  });
+
+  it("retires the original build if the PDF changes path while its source is saving", async () => {
+    const saved = Promise.withResolvers();
+    spyOn(editor, "getFileState").and.returnValue("modified");
+    spyOn(editor, "save").and.returnValue(saved.promise);
+    const pending = main.compile({ context: { documentItem: pdfItem } });
+    expect(editor.save).toHaveBeenCalledTimes(1);
+    pdfItem.filePath = path.join(directory, "different.pdf");
+    saved.resolve();
+    await pending;
+    expect(main.runCompilation).not.toHaveBeenCalled();
+  });
+
   it("toggles observation for the focused PDF source", async () => {
     showPdf();
     const observe = spyOn(main, "setCompileOnSaveForFile").and.returnValue(true);
@@ -105,7 +164,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     await lumine.commands.dispatch(pdfElement, "typst-tools:split-pdf-source");
     expect(open).toHaveBeenCalledOnceWith(sourcePath, {
       split: "left",
-      searchAllPanes: true,
+      searchAllPanes: "window",
       pane,
     });
   });
@@ -123,7 +182,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     await lumine.commands.dispatch(editor.getElement(), "typst-tools:split-pdf-source");
     expect(open).toHaveBeenCalledOnceWith(pdfPath, {
       split: "right",
-      searchAllPanes: true,
+      searchAllPanes: "window",
       pane,
     });
   });
