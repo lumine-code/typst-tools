@@ -79,11 +79,11 @@ describe("Typst font enumeration", () => {
     await Promise.all([heartbeat, listing]);
 
     expect(order).toEqual(["heartbeat", "fonts"]);
+    expect(lumine.notifications.addError.calls.allArgs()).toEqual([]);
     expect(lumine.notifications.addInfo).toHaveBeenCalledWith("Available Fonts", {
       detail: '["owned-option","fonts"]\n',
       dismissable: true,
     });
-    expect(lumine.notifications.addError).not.toHaveBeenCalled();
   });
 
   it("terminates a superseded compiler and only shows the latest font list", async () => {
