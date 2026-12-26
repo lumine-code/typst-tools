@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -15,7 +18,7 @@ describe("typst-tools", () => {
     tempDirs = [];
     editors = [];
     workspaceElement = lumine.views.getView(lumine.workspace);
-    jasmine.attachToDOM(workspaceElement);
+    globalThis.attachToDOM(workspaceElement);
     await lumine.packages.activatePackage("tasks");
     const pack = await lumine.packages.activatePackage("typst-tools");
     mainModule = pack.mainModule;
@@ -47,24 +50,24 @@ describe("typst-tools", () => {
 
   describe("command registration", () => {
     it("keeps the observed-files picker lazy", () => {
-      expect(mainModule.observedFilesList).toBeNull();
+      assert.equal(mainModule.observedFilesList, null);
 
       const list = mainModule.ensureObservedFilesList();
-      expect(list).toBe(mainModule.observedFilesList);
-      expect(mainModule.ensureObservedFilesList()).toBe(list);
+      assert.equal(list, mainModule.observedFilesList);
+      assert.equal(mainModule.ensureObservedFilesList(), list);
     });
 
-    it("recreates lazy UI after a deactivate/reactivate lifecycle", async () => {
+    it("recreates lazy UI after a deactivate/reactivate lifecycle", async (t) => {
       const firstList = mainModule.ensureObservedFilesList();
-      spyOn(firstList, "destroy").and.callThrough();
+      t.mock.method(firstList, "destroy");
 
       await lumine.packages.deactivatePackage("typst-tools");
-      expect(firstList.destroy).toHaveBeenCalled();
+      assert.ok(firstList.destroy.mock.callCount() > 0);
 
       const pack = await lumine.packages.activatePackage("typst-tools");
       mainModule = pack.mainModule;
-      expect(mainModule.observedFilesList).toBeNull();
-      expect(mainModule.ensureObservedFilesList()).not.toBe(firstList);
+      assert.equal(mainModule.observedFilesList, null);
+      assert.notEqual(mainModule.ensureObservedFilesList(), firstList);
     });
 
     it("registers the installer and observed-file commands on the workspace", () => {
@@ -76,7 +79,7 @@ describe("typst-tools", () => {
         "typst-tools:observed-files",
         "typst-tools:clear-all-observed-files",
       ]) {
-        expect(commands).toContain(name);
+        assert.ok(commands.includes(name));
       }
     });
 
@@ -97,40 +100,58 @@ describe("typst-tools", () => {
         "typst-tools:clean-linter",
         "typst-tools:list-fonts",
       ]) {
-        expect(commands).toContain(name);
+        assert.ok(commands.includes(name));
       }
     });
   });
 
   describe("PDF source compilation", () => {
-    it("compiles an existing source without an open editor", async () => {
+    it("compiles an existing source without an open editor", async (t) => {
       const directory = makeTempDir();
       const typFile = path.join(directory, "document.typ");
       const pdfFile = path.join(directory, "document.pdf");
       fs.writeFileSync(typFile, "content");
-      spyOn(lumine.workspace.getCenter(), "getActivePaneItem").and.returnValue({
-        filePath: pdfFile,
-      });
-      spyOn(mainModule, "runCompilation");
+      t.mock.method(
+        lumine.workspace.getCenter(),
+        "getActivePaneItem",
+        (
+          (value) => () =>
+            value
+        )({
+          filePath: pdfFile,
+        }),
+      );
+      t.mock.method(mainModule, "runCompilation", () => {});
 
       await mainModule.compile();
 
-      expect(mainModule.runCompilation).toHaveBeenCalledWith(typFile);
+      assert.ok(
+        mainModule.runCompilation.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [typFile]),
+        ),
+      );
     });
 
-    it("recreates a removed Typst source before compiling it", async () => {
+    it("recreates a removed Typst source before compiling it", async (t) => {
       const directory = makeTempDir();
       const typFile = path.join(directory, "document.typ");
       const pdfFile = path.join(directory, "document.pdf");
-      spyOn(lumine.workspace.getCenter(), "getActivePaneItem").and.returnValue({
-        filePath: pdfFile,
-      });
+      t.mock.method(
+        lumine.workspace.getCenter(),
+        "getActivePaneItem",
+        (
+          (value) => () =>
+            value
+        )({
+          filePath: pdfFile,
+        }),
+      );
 
       let finishSave;
       const editor = {
         getPath: () => typFile,
         getFileState: () => "removed",
-        save: jasmine.createSpy("save").and.callFake(
+        save: t.mock.fn(
           () =>
             new Promise((resolve) => {
               finishSave = () => {
@@ -140,19 +161,23 @@ describe("typst-tools", () => {
             }),
         ),
       };
-      spyOn(lumine.workspace, "getTextEditorsForPath").and.callFake((file) =>
+      t.mock.method(lumine.workspace, "getTextEditorsForPath", (file) =>
         file === typFile ? [editor] : [],
       );
       editor.isDestroyed = () => false;
-      spyOn(mainModule, "runCompilation");
+      t.mock.method(mainModule, "runCompilation", () => {});
 
       const compiling = mainModule.compile();
-      expect(editor.save).toHaveBeenCalled();
-      expect(mainModule.runCompilation).not.toHaveBeenCalled();
+      assert.ok(editor.save.mock.callCount() > 0);
+      assert.equal(mainModule.runCompilation.mock.callCount(), 0);
 
       finishSave();
       await compiling;
-      expect(mainModule.runCompilation).toHaveBeenCalledWith(typFile);
+      assert.ok(
+        mainModule.runCompilation.mock.calls.some((call) =>
+          isDeepStrictEqual(call.arguments, [typFile]),
+        ),
+      );
     });
   });
 
@@ -160,7 +185,7 @@ describe("typst-tools", () => {
     let OutputParser, parser;
 
     beforeEach(() => {
-      OutputParser = require(path.join(__dirname, "..", "lib", "output-parser"));
+      OutputParser = require(path.join(__dirname, "../..", "lib", "output-parser"));
       parser = new OutputParser();
     });
 
@@ -175,12 +200,12 @@ describe("typst-tools", () => {
       ].join("\n");
       const mainFile = path.join(__dirname, "main.typ");
       const messages = parser.parse(stderr, mainFile);
-      expect(messages.length).toBe(1);
-      expect(messages[0].severity).toBe("error");
-      expect(messages[0].excerpt).toBe("unknown variable: bad");
-      expect(messages[0].location.fullPath).toBe(mainFile);
-      expect(messages[0].location.position.start).toEqual({ row: 2, column: 4 });
-      expect(messages[0].location.position.end).toEqual({ row: 2, column: 7 });
+      assert.equal(messages.length, 1);
+      assert.equal(messages[0].severity, "error");
+      assert.equal(messages[0].excerpt, "unknown variable: bad");
+      assert.equal(messages[0].location.fullPath, mainFile);
+      assert.deepEqual(messages[0].location.position.start, { row: 2, column: 4 });
+      assert.deepEqual(messages[0].location.position.end, { row: 2, column: 7 });
     });
 
     it("parses warnings and multiple diagnostics", () => {
@@ -194,55 +219,55 @@ describe("typst-tools", () => {
         "  ┌─ main.typ:10:2",
       ].join("\n");
       const messages = parser.parse(stderr, "/proj/main.typ");
-      expect(messages.length).toBe(2);
-      expect(messages[0].severity).toBe("warning");
-      expect(messages[1].severity).toBe("error");
-      expect(messages[1].location.position.start.row).toBe(9);
+      assert.equal(messages.length, 2);
+      assert.equal(messages[0].severity, "warning");
+      assert.equal(messages[1].severity, "error");
+      assert.equal(messages[1].location.position.start.row, 9);
     });
 
     it("falls back to the main file when no location is present", () => {
       const messages = parser.parse("error: something exploded", "/proj/main.typ");
-      expect(messages.length).toBe(1);
-      expect(messages[0].location.fullPath).toBe("/proj/main.typ");
-      expect(messages[0].location.position.start).toEqual({ row: 0, column: 0 });
+      assert.equal(messages.length, 1);
+      assert.equal(messages[0].location.fullPath, "/proj/main.typ");
+      assert.deepEqual(messages[0].location.position.start, { row: 0, column: 0 });
     });
 
     it("returns no messages for empty output", () => {
-      expect(parser.parse("", "/proj/main.typ")).toEqual([]);
-      expect(parser.parse("   \n  ", "/proj/main.typ")).toEqual([]);
+      assert.deepEqual(parser.parse("", "/proj/main.typ"), []);
+      assert.deepEqual(parser.parse("   \n  ", "/proj/main.typ"), []);
     });
 
     it("computes statistics", () => {
       parser.parse("error: a\nwarning: b\nwarning: c", "/proj/main.typ");
-      expect(parser.getStatistics()).toEqual({ total: 3, errors: 1, warnings: 2 });
+      assert.deepEqual(parser.getStatistics(), { total: 3, errors: 1, warnings: 2 });
     });
   });
 
   describe("path helpers", () => {
-    const { getOutputPath, getSourcePath } = require(path.join(__dirname, "..", "lib", "utils"));
+    const { getOutputPath, getSourcePath } = require(path.join(__dirname, "../..", "lib", "utils"));
 
     it("maps .typ files to output paths", () => {
-      expect(getOutputPath("/proj/doc.typ")).toBe("/proj/doc.pdf");
-      expect(getOutputPath("/proj/doc.typ", "svg")).toBe("/proj/doc.svg");
+      assert.equal(getOutputPath("/proj/doc.typ"), "/proj/doc.pdf");
+      assert.equal(getOutputPath("/proj/doc.typ", "svg"), "/proj/doc.svg");
     });
 
     it("maps output files back to .typ sources", () => {
-      expect(getSourcePath("/proj/doc.pdf")).toBe("/proj/doc.typ");
-      expect(getSourcePath("/proj/doc.svg")).toBe("/proj/doc.typ");
+      assert.equal(getSourcePath("/proj/doc.pdf"), "/proj/doc.typ");
+      assert.equal(getSourcePath("/proj/doc.svg"), "/proj/doc.typ");
     });
   });
 
   describe("typst installer", () => {
-    const installer = require(path.join(__dirname, "..", "lib", "typst-installer"));
+    const installer = require(path.join(__dirname, "../..", "lib", "typst-installer"));
 
     it("maps the current platform to a release asset name", () => {
       const name = installer.getAssetName();
-      expect(name).toMatch(/^typst-(x86_64|aarch64)-.*(\.zip|\.tar\.xz)$/);
+      assert.match(name, /^typst-(x86_64|aarch64)-.*(\.zip|\.tar\.xz)$/);
     });
 
     it("points the bundled binary inside the package bin directory", () => {
       const binPath = installer.getBinPath();
-      expect(binPath.startsWith(path.join(__dirname, "..", "bin"))).toBe(true);
+      assert.equal(binPath.startsWith(path.join(__dirname, "../..", "bin")), true);
     });
   });
 });

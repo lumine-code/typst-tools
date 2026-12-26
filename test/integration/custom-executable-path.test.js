@@ -1,3 +1,6 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
+const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
@@ -6,12 +9,26 @@ const childProcess = require("node:child_process");
 describe("Configured Typst executable paths", () => {
   let main, root, scratch, executable;
 
-  beforeEach(async () => {
+  beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      spyOn(lumine.shell, method).and.returnValue(Promise.resolve());
-    spyOn(lumine.application, "openWindow").and.returnValue(Promise.resolve());
+      t.mock.method(
+        lumine.shell,
+        method,
+        (
+          (value) => () =>
+            value
+        )(Promise.resolve()),
+      );
+    t.mock.method(
+      lumine.application,
+      "openWindow",
+      (
+        (value) => () =>
+          value
+      )(Promise.resolve()),
+    );
     // These tests resolve paths; their placeholder executables are never run.
-    spyOn(childProcess, "execFile").and.callFake(() => {
+    t.mock.method(childProcess, "execFile", () => {
       throw new Error("Owned PATH lookup miss");
     });
     root = await fs.realpath(os.tmpdir());
@@ -46,22 +63,22 @@ describe("Configured Typst executable paths", () => {
     const target = path.join(directory, path.basename(executable));
     await fs.writeFile(target, "owned path fixture");
     lumine.config.set("typst-tools.typstPath", target);
-    expect(await main.resolveTypstPath()).toEqual({ exePath: target, extraArgs: [] });
-    expect(childProcess.execFile).not.toHaveBeenCalled();
+    assert.deepEqual(await main.resolveTypstPath(), { exePath: target, extraArgs: [] });
+    assert.equal(childProcess.execFile.mock.callCount(), 0);
   });
 
   it("preserves the existing command form with extra arguments", async () => {
     lumine.config.set("typst-tools.typstPath", `${executable} --owned-option`);
-    expect(await main.resolveTypstPath()).toEqual({
+    assert.deepEqual(await main.resolveTypstPath(), {
       exePath: executable,
       extraArgs: ["--owned-option"],
     });
-    expect(childProcess.execFile).not.toHaveBeenCalled();
+    assert.equal(childProcess.execFile.mock.callCount(), 0);
   });
 
   if (process.platform !== "win32") return;
 
-  it("takes the first executable on the Windows PATH and honors PATHEXT order", async () => {
+  it("takes the first executable on the Windows PATH and honors PATHEXT order", async (t) => {
     const first = path.join(scratch, "Compiler With Spaces");
     const later = path.join(scratch, "Later Compiler");
     await fs.mkdir(first);
@@ -72,26 +89,27 @@ describe("Configured Typst executable paths", () => {
     await fs.mkdir(preferred);
     await fs.writeFile(executable, "first executable fixture");
     await fs.writeFile(path.join(later, `${name}.cmd`), "later executable fixture");
-    const stat = spyOn(fs, "stat").and.callThrough();
+    const stat = t.mock.method(fs, "stat");
     const { PATH, PATHEXT } = process.env;
     try {
       process.env.PATH = `"${first}";${later}`;
       process.env.PATHEXT = ".CMD;.EXE";
       lumine.config.set("typst-tools.typstPath", `${name.toUpperCase()} --owned-option`);
       const { exePath, extraArgs } = await main.resolveTypstPath();
-      expect(exePath?.toLowerCase()).toBe(executable.toLowerCase());
-      expect(extraArgs).toEqual(["--owned-option"]);
+      assert.equal(exePath?.toLowerCase(), executable.toLowerCase());
+      assert.deepEqual(extraArgs, ["--owned-option"]);
       await fs.rmdir(preferred);
       await fs.writeFile(preferred, "first preferred executable fixture");
-      expect((await main.resolveTypstPath()).exePath?.toLowerCase()).toBe(preferred.toLowerCase());
-      expect(
-        stat.calls
-          .allArgs()
+      assert.equal((await main.resolveTypstPath()).exePath?.toLowerCase(), preferred.toLowerCase());
+      assert.equal(
+        stat.mock.calls
+          .map((call) => call.arguments)
           .some(
             ([candidate]) => typeof candidate === "string" && path.dirname(candidate) === later,
           ),
-      ).toBeFalse();
-      expect(childProcess.execFile).not.toHaveBeenCalled();
+        false,
+      );
+      assert.equal(childProcess.execFile.mock.callCount(), 0);
     } finally {
       if (PATH === undefined) delete process.env.PATH;
       else process.env.PATH = PATH;
@@ -112,16 +130,16 @@ describe("Configured Typst executable paths", () => {
     try {
       process.chdir(scratch);
       lumine.config.set("typst-tools.typstPath", name);
-      expect((await main.resolveTypstPath()).exePath?.toLowerCase()).toBe(local.toLowerCase());
+      assert.equal((await main.resolveTypstPath()).exePath?.toLowerCase(), local.toLowerCase());
       lumine.config.set("typst-tools.typstPath", `bin\\${name}.exe`);
-      expect((await main.resolveTypstPath()).exePath?.toLowerCase()).toBe(relative.toLowerCase());
-      expect(childProcess.execFile).not.toHaveBeenCalled();
+      assert.equal((await main.resolveTypstPath()).exePath?.toLowerCase(), relative.toLowerCase());
+      assert.equal(childProcess.execFile.mock.callCount(), 0);
     } finally {
       process.chdir(cwd);
     }
   });
 
-  it("cancels the Windows lookup while its filesystem check is pending", async () => {
+  it("cancels the Windows lookup while its filesystem check is pending", async (t) => {
     const { PATH, PATHEXT } = process.env;
     const started = Promise.withResolvers();
     const pending = Promise.withResolvers();
@@ -130,7 +148,7 @@ describe("Configured Typst executable paths", () => {
     const candidate = path.join(scratch, `${name}.exe`);
     const controller = new AbortController();
     const cancelled = new Error("Cancelled compiler lookup");
-    spyOn(fs, "stat").and.callFake((file, ...args) => {
+    t.mock.method(fs, "stat", (file, ...args) => {
       if (file.toLowerCase() !== candidate.toLowerCase()) return stat(file, ...args);
       started.resolve();
       return pending.promise;
@@ -142,8 +160,14 @@ describe("Configured Typst executable paths", () => {
       const result = main.resolveTypstPath(controller.signal);
       await started.promise;
       controller.abort(cancelled);
-      await expectAsync(result).toBeRejectedWith(cancelled);
-      expect(childProcess.execFile).not.toHaveBeenCalled();
+      await assert.rejects(
+        result,
+        (
+          (expected) => (error) =>
+            isDeepStrictEqual(error, expected)
+        )(cancelled),
+      );
+      assert.equal(childProcess.execFile.mock.callCount(), 0);
     } finally {
       pending.resolve(null);
       if (PATH === undefined) delete process.env.PATH;
