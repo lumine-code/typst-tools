@@ -129,10 +129,7 @@ describe("typst-tools item actions", () => {
 
       await list.selectList.runAction("typst-tools:unobserve-selected-file");
 
-      assert.deepEqual(
-        unobserve.mock.calls.map((call) => call.arguments),
-        [[item.filePath, false]],
-      );
+      assert.deepEqual(globalThis.callArgs(unobserve), [[item.filePath, false]]);
       assert.deepEqual(list.selectList.getItems(), []);
       assert.equal(list.selectListHost.isVisible(), keepOpen);
     });

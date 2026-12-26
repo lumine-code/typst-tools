@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -177,10 +176,7 @@ describe("Typst's PDF build provider", () => {
       assert.equal(reports[1].filePath, output);
       reports[1].callback(false);
       reports[0].callback(true);
-      assert.deepEqual(
-        seen.mock.calls.map((call) => call.arguments),
-        [[false], [true], [false]],
-      );
+      assert.deepEqual(globalThis.callArgs(seen), [[false], [true], [false]]);
     } finally {
       edge.dispose();
       observation.dispose();
@@ -319,19 +315,9 @@ describe("Typst's PDF build provider", () => {
     });
     leases.push(foreign);
     backend.associateArtifact({ providerId: "foreign", filePath: source }, output);
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        sources.mock.calls,
-        [{ pdfPath: output }],
-      ),
-    );
+    globalThis.assertCalledWith(sources, { pdfPath: output });
     await lumine.packages.deactivatePackage("tasks");
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        sources.mock.calls,
-        [{}],
-      ),
-    );
+    globalThis.assertCalledWith(sources, {});
     assert.ok(builds.mock.callCount() > 0);
     assert.equal(provider.canBuild(source), false);
     assert.equal(provider.canToggleCompileOnSave(source), false);
@@ -339,12 +325,7 @@ describe("Typst's PDF build provider", () => {
     assert.equal(provider.toggleCompileOnSave(source), false);
     sources.mock.resetCalls();
     await lumine.packages.activatePackage("tasks");
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        sources.mock.calls,
-        [{}],
-      ),
-    );
+    globalThis.assertCalledWith(sources, {});
     assert.equal(provider.canBuild(source), true);
     assert.equal(provider.canToggleCompileOnSave(source), true);
   });

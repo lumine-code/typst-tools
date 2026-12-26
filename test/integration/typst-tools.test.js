@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -125,11 +124,7 @@ describe("typst-tools", () => {
 
       await mainModule.compile();
 
-      assert.ok(
-        mainModule.runCompilation.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [typFile]),
-        ),
-      );
+      globalThis.assertCalledWith(mainModule.runCompilation, typFile);
     });
 
     it("recreates a removed Typst source before compiling it", async (t) => {
@@ -173,11 +168,7 @@ describe("typst-tools", () => {
 
       finishSave();
       await compiling;
-      assert.ok(
-        mainModule.runCompilation.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [typFile]),
-        ),
-      );
+      globalThis.assertCalledWith(mainModule.runCompilation, typFile);
     });
   });
 

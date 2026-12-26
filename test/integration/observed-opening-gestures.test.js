@@ -203,26 +203,17 @@ describe("typst-tools observed file opening gestures", () => {
     provide(first);
     earlier.dispose();
     assert.equal((await click({ altKey: true })).status, "success");
-    assert.deepEqual(
-      first.open.mock.calls.map((call) => call.arguments),
-      [[options]],
-    );
+    assert.deepEqual(globalThis.callArgs(first.open), [[options]]);
 
     const newer = provide(replacement);
     assert.equal((await click({ altKey: true })).status, "success");
-    assert.deepEqual(
-      replacement.open.mock.calls.map((call) => call.arguments),
-      [[options]],
-    );
+    assert.deepEqual(globalThis.callArgs(replacement.open), [[options]]);
     assert.equal(first.open.mock.callCount(), 1);
 
     newer.dispose();
     assert.equal((await click({ altKey: true })).status, "success");
-    assert.deepEqual(
-      first.open.mock.calls.map((call) => call.arguments),
-      [[options], [options]],
-    );
-    assert.ok(chooser.pickers.size === 0);
+    assert.deepEqual(globalThis.callArgs(first.open), [[options], [options]]);
+    assert.equal(chooser.pickers.size, 0);
   });
 
   it("keeps the observed list visible when the Launcher service is unavailable", async () => {
@@ -282,14 +273,8 @@ describe("typst-tools observed file opening gestures", () => {
       const result = await click(modifiers);
       assert.equal(result.status, "success");
       assert.equal(result.command, "typst-tools:" + command);
-      assert.deepEqual(
-        handler.mock.calls.map((call) => call.arguments),
-        [[selectedPath]],
-      );
-      assert.deepEqual(
-        lumine.shell[shellMethod].mock.calls.map((call) => call.arguments),
-        [[selectedPath]],
-      );
+      assert.deepEqual(globalThis.callArgs(handler), [[selectedPath]]);
+      assert.deepEqual(globalThis.callArgs(lumine.shell[shellMethod]), [[selectedPath]]);
       assert.equal(workspaceOpen.mock.callCount(), 0);
       assert.deepEqual(lumine.workspace.getPaneItems(), []);
       assert.equal(lumine.application.openWindow.mock.callCount(), 0);
@@ -320,18 +305,12 @@ describe("typst-tools observed file opening gestures", () => {
     retired.dispose();
     await model.setKeepOpen(true);
     assert.equal((await click({ ctrlKey: true, altKey: true })).status, "success");
-    assert.deepEqual(
-      replacement.openExternal.mock.calls.map((call) => call.arguments),
-      [[selectedPath]],
-    );
+    assert.deepEqual(globalThis.callArgs(replacement.openExternal), [[selectedPath]]);
     assert.equal(first.openExternal.mock.callCount(), 0);
 
     newest.dispose();
     assert.equal((await click({ altKey: true, shiftKey: true })).status, "success");
-    assert.deepEqual(
-      first.showInFolder.mock.calls.map((call) => call.arguments),
-      [[selectedPath]],
-    );
+    assert.deepEqual(globalThis.callArgs(first.showInFolder), [[selectedPath]]);
     assert.equal(replacement.showInFolder.mock.callCount(), 0);
 
     remaining.dispose();
@@ -368,21 +347,15 @@ describe("typst-tools observed file opening gestures", () => {
     leases.add(external.registerHandler({ priority: 100, openExternal: handler }));
 
     assert.equal((await click({ ctrlKey: true, altKey: true })).status, "success");
-    assert.deepEqual(
-      handler.mock.calls.map((call) => call.arguments),
-      [[selectedPath]],
-    );
-    assert.deepEqual(
-      warn.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(handler), [[selectedPath]]);
+    assert.deepEqual(globalThis.callArgs(warn), [
       [
-        [
-          "Cannot open a path that is gone",
-          {
-            detail: selectedPath,
-          },
-        ],
+        "Cannot open a path that is gone",
+        {
+          detail: selectedPath,
+        },
       ],
-    );
+    ]);
     assert.equal(lumine.shell.openPath.mock.callCount(), 0);
   });
 
@@ -398,7 +371,7 @@ describe("typst-tools observed file opening gestures", () => {
     retired.querySelector(".primary-line").dispatchEvent(event);
     await flushMicrotasks();
     assert.equal(event.defaultPrevented, false);
-    assert.ok(chooser.pickers.size === 0);
+    assert.equal(chooser.pickers.size, 0);
   });
 
   it("binds the standard local Enter variants and advertises no F12 aliases", () => {
@@ -445,7 +418,7 @@ describe("typst-tools observed file opening gestures", () => {
         assert.equal(actions.mock.callCount(), 0);
         assert.equal(host.isVisible(), true);
         assert.equal(lumine.application.openWindow.mock.callCount(), 0);
-        assert.ok(chooser.pickers.size === 0);
+        assert.equal(chooser.pickers.size, 0);
         assert.equal(open.mock.callCount(), 0);
         assert.equal(lumine.shell.openPath.mock.callCount(), 0);
         assert.equal(lumine.shell.showItemInFolder.mock.callCount(), 0);

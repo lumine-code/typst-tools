@@ -268,10 +268,9 @@ describe("Typst compilation through Tasks", () => {
     assert.equal(options.searchAllPanes, true);
     assert.equal(options.signal.aborted, false);
     assert.equal(typeof options.signal.addEventListener, "function");
-    assert.deepEqual(
-      associate.mock.calls.map((call) => call.arguments),
-      [[{ providerId: "typst-tools", filePath: source }, output]],
-    );
+    assert.deepEqual(globalThis.callArgs(associate), [
+      [{ providerId: "typst-tools", filePath: source }, output],
+    ]);
   });
 
   it("offers Open PDF after new output and keeps action metadata queries free of filesystem I/O", async (t) => {
@@ -360,17 +359,14 @@ describe("Typst compilation through Tasks", () => {
     const open = t.mock.method(lumine.workspace, "open", () => {});
     assert.equal(await service.runAction(job, "open-pdf"), false);
     assert.equal(open.mock.callCount(), 0);
-    assert.deepEqual(
-      error.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(error), [
       [
-        [
-          "Unable to run task action: Open PDF",
-          {
-            detail: `Compiled PDF is unavailable: ${output}`,
-          },
-        ],
+        "Unable to run task action: Open PDF",
+        {
+          detail: `Compiled PDF is unavailable: ${output}`,
+        },
       ],
-    );
+    ]);
   });
 
   it("keeps output-opening errors on the shared action error channel without duplicate notifications", async (t) => {
@@ -387,17 +383,14 @@ describe("Typst compilation through Tasks", () => {
     );
     const error = t.mock.method(lumine.notifications, "addError", () => {});
     assert.equal(await service.runAction(job, "open-pdf"), false);
-    assert.deepEqual(
-      error.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(error), [
       [
-        [
-          "Unable to run task action: Open PDF",
-          {
-            detail: "Cannot open this PDF",
-          },
-        ],
+        "Unable to run task action: Open PDF",
+        {
+          detail: "Cannot open this PDF",
+        },
       ],
-    );
+    ]);
   });
 
   for (const retirement of ["removed log", "provider", "backend"])
@@ -592,7 +585,7 @@ describe("Typst compilation through Tasks", () => {
     fs.writeFileSync(source, fs.readFileSync(source));
     hint();
     assert.equal(await observation.hasChanges(), false);
-    assert.ok(children.length === 0);
+    assert.equal(children.length, 0);
     assert.deepEqual(service.getJobs({ providerId: "typst-tools" }), []);
     assert.equal(main.isCompileOnSaveEnabledForFile(source), true);
   });

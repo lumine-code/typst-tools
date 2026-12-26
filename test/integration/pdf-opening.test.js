@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const { Emitter } = require("lumine");
 const fs = require("node:fs");
 const path = require("path");
@@ -62,14 +61,11 @@ describe("typst-tools PDF opening notifications", () => {
     finish(sourcePath, "passed");
     t.mock.timers.tick(100);
     assert.ok(notification.dismiss.mock.callCount() > 0);
-    assert.deepEqual(
-      mainModule._openPdfDirect.mock.calls.map((call) => call.arguments),
-      [[pdfPath, sourcePath]],
-    );
+    assert.deepEqual(globalThis.callArgs(mainModule._openPdfDirect), [[pdfPath, sourcePath]]);
     finish(sourcePath, "passed");
     t.mock.timers.tick(100);
     assert.equal(mainModule._openPdfDirect.mock.callCount(), 1);
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
   });
 
   it("uses the declared first output and latest presentation request without adding another wait", (t) => {
@@ -87,10 +83,7 @@ describe("typst-tools PDF opening notifications", () => {
 
     assert.equal(lumine.notifications.addInfo.mock.callCount(), 1);
     assert.equal(mainModule._openPdfDirect.mock.callCount(), 0);
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
-      [[outputPath, sourcePath]],
-    );
+    assert.deepEqual(globalThis.callArgs(open), [[outputPath, sourcePath]]);
   });
 
   it("waits for a newer automatic build without another open request", (t) => {
@@ -107,11 +100,8 @@ describe("typst-tools PDF opening notifications", () => {
 
     finish(sourcePath, "passed", [{ path: outputPath, kind: "svg" }]);
     t.mock.timers.tick(100);
-    assert.deepEqual(
-      mainModule._openPdfDirect.mock.calls.map((call) => call.arguments),
-      [[outputPath, sourcePath]],
-    );
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.deepEqual(globalThis.callArgs(mainModule._openPdfDirect), [[outputPath, sourcePath]]);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
   });
 
   it("does not open stale output when a newer build fails during the open delay", (t) => {
@@ -123,7 +113,7 @@ describe("typst-tools PDF opening notifications", () => {
     t.mock.timers.tick(100);
 
     assert.equal(mainModule._openPdfDirect.mock.callCount(), 0);
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
     assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
   });
 
@@ -134,7 +124,7 @@ describe("typst-tools PDF opening notifications", () => {
     finish(sourcePath, "passed", []);
     t.mock.timers.tick(100);
     assert.equal(mainModule._openPdfDirect.mock.callCount(), 0);
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
   });
 
   for (const reason of ["Compiler error", "Build interrupted by user"]) {
@@ -146,7 +136,7 @@ describe("typst-tools PDF opening notifications", () => {
       assert.ok(notification.dismiss.mock.callCount() > 0);
       assert.equal(lumine.notifications.addWarning.mock.callCount(), 0);
       assert.equal(lumine.notifications.addError.mock.callCount(), 0);
-      assert.ok(mainModule.pendingPdfOpens.size === 0);
+      assert.equal(mainModule.pendingPdfOpens.size, 0);
 
       finish(sourcePath, "passed");
       t.mock.timers.tick(100);
@@ -158,7 +148,7 @@ describe("typst-tools PDF opening notifications", () => {
     mainModule.waitForBuildAndOpen(sourcePath);
     await lumine.packages.deactivatePackage("typst-tools");
     assert.ok(notification.dismiss.mock.callCount() > 0);
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
   });
 
   it("cancels a delayed open when deactivated after the build finishes", async (t) => {
@@ -169,7 +159,7 @@ describe("typst-tools PDF opening notifications", () => {
     await lumine.packages.deactivatePackage("typst-tools");
     t.mock.timers.tick(100);
     assert.equal(mainModule._openPdfDirect.mock.callCount(), 0);
-    assert.ok(mainModule.pendingPdfOpens.size === 0);
+    assert.equal(mainModule.pendingPdfOpens.size, 0);
   });
 
   it("opens and splits using the last successful artifact after a format change", (t) => {
@@ -195,13 +185,10 @@ describe("typst-tools PDF opening notifications", () => {
     try {
       mainModule.openPdf();
       mainModule.splitPdfSource();
-      assert.deepEqual(
-        mainModule._openPdfDirect.mock.calls.map((call) => call.arguments),
-        [
-          [output, sourcePath],
-          [output, sourcePath, { split: "right", searchAllPanes: "window", pane }],
-        ],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule._openPdfDirect), [
+        [output, sourcePath],
+        [output, sourcePath, { split: "right", searchAllPanes: "window", pane }],
+      ]);
     } finally {
       lumine.config.set("typst-tools.outputFormat", oldFormat);
     }
@@ -227,36 +214,24 @@ describe("typst-tools PDF opening notifications", () => {
       )(new Error("Cannot read PDF")),
     );
     await mainModule._openPdfDirect(pdfPath);
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        lumine.notifications.addError.mock.calls,
-        [
-          "Failed to open output file",
-          {
-            detail: "Cannot read PDF",
-            dismissable: true,
-          },
-        ],
-      ),
-    );
+    globalThis.assertCalledWith(lumine.notifications.addError, "Failed to open output file", {
+      detail: "Cannot read PDF",
+      dismissable: true,
+    });
   });
 
   it("associates an explicit source before opening its PDF without requiring a previous job", async (t) => {
     const outputPath = path.resolve("published.pdf");
     mainModule._openPdfDirect.mock.restore();
     const open = t.mock.method(lumine.workspace, "open", () => {
-      assert.deepEqual(
-        mainModule.build.associateArtifact.mock.calls.map((call) => call.arguments),
-        [[{ providerId: "typst-tools", filePath: sourcePath }, outputPath]],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule.build.associateArtifact), [
+        [{ providerId: "typst-tools", filePath: sourcePath }, outputPath],
+      ]);
       return Promise.resolve({});
     });
 
     await mainModule._openPdfDirect(outputPath, sourcePath);
 
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
-      [[outputPath, { searchAllPanes: true }]],
-    );
+    assert.deepEqual(globalThis.callArgs(open), [[outputPath, { searchAllPanes: true }]]);
   });
 });

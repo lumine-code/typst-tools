@@ -54,10 +54,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     showPdf();
     editor.destroy();
     await lumine.commands.dispatch(pdfElement, "typst-tools:compile");
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[sourcePath]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[sourcePath]]);
   });
 
   it("uses a renamed PDF's verified source and does not fall back while resolution is pending", async (t) => {
@@ -83,10 +80,7 @@ describe("Typst document commands with shared Tasks controls", () => {
       )({ providerId: "typst-tools", filePath: actual }),
     );
     await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[actual]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[actual]]);
   });
 
   it("honors the Tasks association for a PDF without a viewer binding", async () => {
@@ -94,20 +88,14 @@ describe("Typst document commands with shared Tasks controls", () => {
     await fs.writeFile(actual, "Actual source\n");
     main.build.associateArtifact({ providerId: "typst-tools", filePath: actual }, pdfPath);
     await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[actual]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[actual]]);
   });
 
   it("uses the saved PDF context while another document is active", async () => {
     const other = await lumine.workspace.open(undefined, { split: "right" });
     try {
       await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
-      assert.deepEqual(
-        main.runCompilation.mock.calls.map((call) => call.arguments),
-        [[sourcePath]],
-      );
+      assert.deepEqual(globalThis.callArgs(main.runCompilation), [[sourcePath]]);
       assert.equal(lumine.workspace.getActiveTextEditor(), other);
     } finally {
       other.destroy();
@@ -142,10 +130,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     await main.compile({ context });
     assert.equal(copy.save.mock.callCount(), 1);
     assert.equal(editor.save.mock.callCount(), 0);
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[renamed]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[renamed]]);
   });
 
   it("resolves a PDF source alias through the physical path index before considering other tabs", async (t) => {
@@ -188,10 +173,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     showPdf();
     const observe = t.mock.method(main, "setCompileOnSaveForFile", () => true);
     await lumine.commands.dispatch(pdfElement, "typst-tools:watch");
-    assert.deepEqual(
-      observe.mock.calls.map((call) => call.arguments),
-      [[sourcePath, true]],
-    );
+    assert.deepEqual(globalThis.callArgs(observe), [[sourcePath, true]]);
   });
 
   it("splits the source from a PDF into the invoking document pane", async (t) => {
@@ -199,55 +181,47 @@ describe("Typst document commands with shared Tasks controls", () => {
     const pane = lumine.workspace.getCenter().getActivePane();
     const open = t.mock.method(lumine.workspace, "open", async () => {});
     await lumine.commands.dispatch(pdfElement, "typst-tools:split-pdf-source");
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(open), [
       [
-        [
-          sourcePath,
-          {
-            split: "left",
-            searchAllPanes: "window",
-            pane,
-          },
-        ],
+        sourcePath,
+        {
+          split: "left",
+          searchAllPanes: "window",
+          pane,
+        },
       ],
-    );
+    ]);
   });
 
   it("splits the output from an editor into the invoking document pane", async (t) => {
     const pane = lumine.workspace.paneForItem(editor);
     const associate = t.mock.method(main.build, "associateArtifact", () => true);
     const open = t.mock.method(lumine.workspace, "open", () => {
-      assert.deepEqual(
-        associate.mock.calls.map((call) => call.arguments),
-        [[{ providerId: "typst-tools", filePath: sourcePath }, pdfPath]],
-      );
+      assert.deepEqual(globalThis.callArgs(associate), [
+        [{ providerId: "typst-tools", filePath: sourcePath }, pdfPath],
+      ]);
       return Promise.resolve();
     });
     await lumine.commands.dispatch(editor.getElement(), "typst-tools:split-pdf-source");
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(open), [
       [
-        [
-          pdfPath,
-          {
-            split: "right",
-            searchAllPanes: "window",
-            pane,
-          },
-        ],
+        pdfPath,
+        {
+          split: "right",
+          searchAllPanes: "window",
+          pane,
+        },
       ],
-    );
+    ]);
   });
 
   it("associates an existing PDF with its closed source without a previous build", async (t) => {
     editor.destroy();
     const associate = t.mock.method(main.build, "associateArtifact", () => true);
     const open = t.mock.method(lumine.workspace, "open", () => {
-      assert.deepEqual(
-        associate.mock.calls.map((call) => call.arguments),
-        [[{ providerId: "typst-tools", filePath: sourcePath }, pdfPath]],
-      );
+      assert.deepEqual(globalThis.callArgs(associate), [
+        [{ providerId: "typst-tools", filePath: sourcePath }, pdfPath],
+      ]);
       return Promise.resolve({});
     });
     assert.deepEqual(main.build.getJobs({ providerId: "typst-tools" }), []);
@@ -255,10 +229,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     main.openPdf({ context: { documentItem: pdfItem, embeddedEditor: null } });
     await open.mock.calls.at(-1).result;
 
-    assert.deepEqual(
-      open.mock.calls.map((call) => call.arguments),
-      [[pdfPath, { searchAllPanes: true }]],
-    );
+    assert.deepEqual(globalThis.callArgs(open), [[pdfPath, { searchAllPanes: true }]]);
   });
 
   it("stops and clears only the focused PDF's source build", async (t) => {
@@ -267,14 +238,10 @@ describe("Typst document commands with shared Tasks controls", () => {
     const stop = t.mock.method(main, "interruptFile", () => true);
     const clear = t.mock.method(main.build, "clearMessages", () => {});
     await lumine.commands.dispatch(pdfElement, "typst-tools:stop-and-clear-diagnostics");
-    assert.deepEqual(
-      stop.mock.calls.map((call) => call.arguments),
-      [[sourcePath]],
-    );
-    assert.deepEqual(
-      clear.mock.calls.map((call) => call.arguments),
-      [[{ providerId: "typst-tools", filePath: sourcePath }]],
-    );
+    assert.deepEqual(globalThis.callArgs(stop), [[sourcePath]]);
+    assert.deepEqual(globalThis.callArgs(clear), [
+      [{ providerId: "typst-tools", filePath: sourcePath }],
+    ]);
   });
 
   it("uses the invoking document's embedded source editor", async () => {
@@ -288,10 +255,7 @@ describe("Typst document commands with shared Tasks controls", () => {
     pane.activateItem(item);
     try {
       await lumine.commands.dispatch(element, "typst-tools:compile");
-      assert.deepEqual(
-        main.runCompilation.mock.calls.map((call) => call.arguments),
-        [[sourcePath]],
-      );
+      assert.deepEqual(globalThis.callArgs(main.runCompilation), [[sourcePath]]);
     } finally {
       pane.activateItem(editor);
       await pane.destroyItem(item, true);

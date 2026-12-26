@@ -51,19 +51,13 @@ describe("Typst compile command editor target", () => {
     assert.equal(lumine.workspace.getActiveTextEditor(), second);
     assert.equal(fs.readFileSync(files[0], "utf8"), "first accepted save");
     assert.equal(fs.readFileSync(files[1], "utf8"), "original");
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[files[0]]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[files[0]]]);
   });
   it("uses the active file for a workspace command", async () => {
     await lumine.commands.dispatch(lumine.workspace.getElement(), "typst-tools:compile");
     assert.equal(fs.readFileSync(files[0], "utf8"), "original");
     assert.equal(fs.readFileSync(files[1], "utf8"), "second accepted save");
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[files[1]]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[files[1]]]);
   });
 
   it("submits both documents even when the first document finishes saving last", async (t) => {
@@ -80,10 +74,7 @@ describe("Typst compile command editor target", () => {
       release();
       await earlier;
     }
-    assert.deepEqual(
-      main.runCompilation.mock.calls.map((call) => call.arguments),
-      [[files[1]], [files[0]]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.runCompilation), [[files[1]], [files[0]]]);
   });
   it("watches the dispatch editor instead of the active file", async () => {
     await lumine.commands.dispatch(first.element, "typst-tools:watch");
@@ -113,10 +104,7 @@ describe("Typst compile command editor target", () => {
     t.mock.method(main, "_openPdfDirect", async () => {});
     try {
       await lumine.commands.dispatch(first.element, "typst-tools:open-pdf");
-      assert.deepEqual(
-        main._openPdfDirect.mock.calls.map((call) => call.arguments),
-        [[outputs[0], first.getPath()]],
-      );
+      assert.deepEqual(globalThis.callArgs(main._openPdfDirect), [[outputs[0], first.getPath()]]);
     } finally {
       for (const output of outputs) fs.unlinkSync(output);
     }
@@ -125,9 +113,8 @@ describe("Typst compile command editor target", () => {
     t.mock.method(main, "isBuilding", () => true);
     const stop = t.mock.method(main.build, "stop", () => true);
     await lumine.commands.dispatch(first.element, "typst-tools:interrupt");
-    assert.deepEqual(
-      stop.mock.calls.map((call) => call.arguments),
-      [[{ providerId: "typst-tools", filePath: files[0] }]],
-    );
+    assert.deepEqual(globalThis.callArgs(stop), [
+      [{ providerId: "typst-tools", filePath: files[0] }],
+    ]);
   });
 });

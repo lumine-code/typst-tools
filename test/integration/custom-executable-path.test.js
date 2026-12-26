@@ -102,8 +102,8 @@ describe("Configured Typst executable paths", () => {
       await fs.writeFile(preferred, "first preferred executable fixture");
       assert.equal((await main.resolveTypstPath()).exePath?.toLowerCase(), preferred.toLowerCase());
       assert.equal(
-        stat.mock.calls
-          .map((call) => call.arguments)
+        globalThis
+          .callArgs(stat)
           .some(
             ([candidate]) => typeof candidate === "string" && path.dirname(candidate) === later,
           ),

@@ -1,6 +1,5 @@
 const { describe, beforeEach, afterEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
@@ -82,22 +81,11 @@ describe("Typst font enumeration", () => {
     await Promise.all([heartbeat, listing]);
 
     assert.deepEqual(order, ["heartbeat", "fonts"]);
-    assert.deepEqual(
-      lumine.notifications.addError.mock.calls.map((call) => call.arguments),
-      [],
-    );
-    assert.ok(
-      ((calls, expected) => calls.some((call) => isDeepStrictEqual(call.arguments, expected)))(
-        lumine.notifications.addInfo.mock.calls,
-        [
-          "Available Fonts",
-          {
-            detail: '["owned-option","fonts"]\n',
-            dismissable: true,
-          },
-        ],
-      ),
-    );
+    assert.deepEqual(globalThis.callArgs(lumine.notifications.addError), []);
+    globalThis.assertCalledWith(lumine.notifications.addInfo, "Available Fonts", {
+      detail: '["owned-option","fonts"]\n',
+      dismissable: true,
+    });
   });
 
   it("terminates a superseded compiler and only shows the latest font list", async () => {
@@ -105,18 +93,15 @@ describe("Typst font enumeration", () => {
     configureCompiler('console.log("New Font")');
     await Promise.all([first.listing, listFonts(), waitForProcessExit(first.pid)]);
 
-    assert.deepEqual(
-      lumine.notifications.addInfo.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(lumine.notifications.addInfo), [
       [
-        [
-          "Available Fonts",
-          {
-            detail: "New Font\n",
-            dismissable: true,
-          },
-        ],
+        "Available Fonts",
+        {
+          detail: "New Font\n",
+          dismissable: true,
+        },
       ],
-    );
+    ]);
     assert.equal(lumine.notifications.addError.mock.callCount(), 0);
   });
 
@@ -128,18 +113,15 @@ describe("Typst font enumeration", () => {
     configureCompiler('console.log("New Generation Font")');
     await Promise.all([first.listing, listFonts(), waitForProcessExit(first.pid)]);
 
-    assert.deepEqual(
-      lumine.notifications.addInfo.mock.calls.map((call) => call.arguments),
+    assert.deepEqual(globalThis.callArgs(lumine.notifications.addInfo), [
       [
-        [
-          "Available Fonts",
-          {
-            detail: "New Generation Font\n",
-            dismissable: true,
-          },
-        ],
+        "Available Fonts",
+        {
+          detail: "New Generation Font\n",
+          dismissable: true,
+        },
       ],
-    );
+    ]);
     assert.equal(lumine.notifications.addError.mock.callCount(), 0);
   });
 
@@ -151,18 +133,15 @@ describe("Typst font enumeration", () => {
       await listing;
       await waitForProcessExit(pid);
 
-      assert.deepEqual(
-        lumine.notifications.addError.mock.calls.map((call) => call.arguments),
+      assert.deepEqual(globalThis.callArgs(lumine.notifications.addError), [
         [
-          [
-            "Failed to list fonts",
-            {
-              detail: "Typst timed out while listing fonts.",
-              dismissable: true,
-            },
-          ],
+          "Failed to list fonts",
+          {
+            detail: "Typst timed out while listing fonts.",
+            dismissable: true,
+          },
         ],
-      );
+      ]);
       assert.equal(lumine.notifications.addInfo.mock.callCount(), 0);
     },
   );
