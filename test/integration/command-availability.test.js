@@ -39,14 +39,7 @@ describe("typst-tools command availability", () => {
     assert.equal(can("compile"), true);
     assert.equal(can("interrupt"), false);
     t.mock.method(main, "getJob", (file) => (file === source ? { state: "running" } : null));
-    t.mock.method(
-      main,
-      "getJobs",
-      (
-        (value) => () =>
-          value
-      )([{ state: "running" }]),
-    );
+    t.mock.method(main, "getJobs", globalThis.mockResult.value([{ state: "running" }]));
     assert.equal(can("compile"), false);
     assert.equal(can("interrupt"), true);
     assert.equal(can("interrupt-all"), true);
@@ -54,14 +47,7 @@ describe("typst-tools command availability", () => {
     assert.equal(expensive.mock.callCount(), 0);
     assert.equal(text.mock.callCount(), 0);
     assert.equal(main.observedFilesList, null);
-    t.mock.method(
-      main,
-      "getCompileOnSaveFiles",
-      (
-        (value) => () =>
-          value
-      )([source]),
-    );
+    t.mock.method(main, "getCompileOnSaveFiles", globalThis.mockResult.value([source]));
     assert.equal(can("clear-all-observed-files"), true);
     editor.getBuffer().setPath(path.join(process.cwd(), "unrelated.txt"));
     assert.equal(can("compile"), false);

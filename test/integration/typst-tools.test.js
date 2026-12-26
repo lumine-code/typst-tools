@@ -113,10 +113,7 @@ describe("typst-tools", () => {
       t.mock.method(
         lumine.workspace.getCenter(),
         "getActivePaneItem",
-        (
-          (value) => () =>
-            value
-        )({
+        globalThis.mockResult.value({
           filePath: pdfFile,
         }),
       );
@@ -134,10 +131,7 @@ describe("typst-tools", () => {
       t.mock.method(
         lumine.workspace.getCenter(),
         "getActivePaneItem",
-        (
-          (value) => () =>
-            value
-        )({
+        globalThis.mockResult.value({
           filePath: pdfFile,
         }),
       );

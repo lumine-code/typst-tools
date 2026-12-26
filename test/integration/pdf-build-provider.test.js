@@ -34,10 +34,7 @@ describe("Typst's PDF build provider", () => {
     t.mock.method(
       main,
       "resolveTypstPath",
-      (
-        (value) => () =>
-          value
-      )({ exePath: "typst", extraArgs: [] }),
+      globalThis.mockResult.value({ exePath: "typst", extraArgs: [] }),
     );
     directory = fs.realpathSync.native(
       fs.mkdtempSync(path.join(os.tmpdir(), "typst-pdf-provider-")),

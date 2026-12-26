@@ -66,18 +66,12 @@ describe("Typst document commands with shared Tasks controls", () => {
     await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
     assert.equal(main.runCompilation.mock.callCount(), 0);
     target.mock.mockImplementation(
-      (
-        (value) => () =>
-          value
-      )({ providerId: "latex-tools", filePath: actual }),
+      globalThis.mockResult.value({ providerId: "latex-tools", filePath: actual }),
     );
     await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
     assert.equal(main.runCompilation.mock.callCount(), 0);
     target.mock.mockImplementation(
-      (
-        (value) => () =>
-          value
-      )({ providerId: "typst-tools", filePath: actual }),
+      globalThis.mockResult.value({ providerId: "typst-tools", filePath: actual }),
     );
     await main.compile({ context: { documentItem: pdfItem, embeddedEditor: null } });
     assert.deepEqual(globalThis.callArgs(main.runCompilation), [[actual]]);
@@ -153,14 +147,7 @@ describe("Typst document commands with shared Tasks controls", () => {
   it("retires the original build if the PDF changes path while its source is saving", async (t) => {
     const saved = Promise.withResolvers();
     t.mock.method(editor, "getFileState", () => "modified");
-    t.mock.method(
-      editor,
-      "save",
-      (
-        (value) => () =>
-          value
-      )(saved.promise),
-    );
+    t.mock.method(editor, "save", globalThis.mockResult.value(saved.promise));
     const pending = main.compile({ context: { documentItem: pdfItem } });
     assert.equal(editor.save.mock.callCount(), 1);
     pdfItem.filePath = path.join(directory, "different.pdf");

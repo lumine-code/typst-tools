@@ -11,22 +11,8 @@ describe("Configured Typst executable paths", () => {
 
   beforeEach(async (t) => {
     for (const method of ["openExternal", "openPath", "showItemInFolder", "openApplication"])
-      t.mock.method(
-        lumine.shell,
-        method,
-        (
-          (value) => () =>
-            value
-        )(Promise.resolve()),
-      );
-    t.mock.method(
-      lumine.application,
-      "openWindow",
-      (
-        (value) => () =>
-          value
-      )(Promise.resolve()),
-    );
+      t.mock.method(lumine.shell, method, globalThis.mockResult.value(Promise.resolve()));
+    t.mock.method(lumine.application, "openWindow", globalThis.mockResult.value(Promise.resolve()));
     // These tests resolve paths; their placeholder executables are never run.
     t.mock.method(childProcess, "execFile", () => {
       throw new Error("Owned PATH lookup miss");

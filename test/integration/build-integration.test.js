@@ -46,10 +46,7 @@ describe("Typst compilation through Tasks", () => {
     t.mock.method(
       main,
       "resolveTypstPath",
-      (
-        (value) => () =>
-          value
-      )({ exePath: "typst", extraArgs: [] }),
+      globalThis.mockResult.value({ exePath: "typst", extraArgs: [] }),
     );
     directory = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "typst-build-")));
     source = path.join(directory, "main.typ");
@@ -149,10 +146,7 @@ describe("Typst compilation through Tasks", () => {
     lumine.config.set("typst-tools.outputFormat", "svg");
     lumine.config.set("typst-tools.additionalArgs", ["--root", directory]);
     main.resolveTypstPath.mock.mockImplementation(
-      (
-        (value) => () =>
-          value
-      )({ exePath: "typst", extraArgs: ["--owned"] }),
+      globalThis.mockResult.value({ exePath: "typst", extraArgs: ["--owned"] }),
     );
     const job = await started();
     const compilerCall = spawn.mock.calls.filter((call) => call.arguments[0] === "typst").at(-1);
@@ -252,14 +246,7 @@ describe("Typst compilation through Tasks", () => {
     ]);
     await lumine.workspace.open(imported);
     lumine.config.set("typst-tools.outputFormat", "svg");
-    const open = t.mock.method(
-      lumine.workspace,
-      "open",
-      (
-        (value) => () =>
-          Promise.resolve(value)
-      )({}),
-    );
+    const open = t.mock.method(lumine.workspace, "open", globalThis.mockResult.resolve({}));
     const associate = t.mock.method(service, "associateArtifact");
     assert.equal(await service.runAction(job, "open-pdf"), true);
     assert.equal(open.mock.callCount(), 1);
@@ -611,10 +598,7 @@ describe("Typst compilation through Tasks", () => {
     t.mock.method(
       lumine.fileWatchClient,
       "watchFile",
-      (
-        (value) => () =>
-          value
-      )({
+      globalThis.mockResult.value({
         ready: Promise.resolve(),
         closed: Promise.resolve(),
         onDidChange: (callback) => changes.on("change", callback),

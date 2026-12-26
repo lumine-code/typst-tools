@@ -237,10 +237,7 @@ describe("Typst install command", () => {
     t.mock.method(
       installer,
       "install",
-      (
-        (values) => () =>
-          values.shift()
-      )([old.promise, Promise.resolve(result)]),
+      globalThis.mockResult.sequence([old.promise, Promise.resolve(result)]),
     );
     const first = main.installTypst();
     const { signal } = installer.install.mock.calls.at(0).arguments[1];
@@ -261,10 +258,7 @@ describe("Typst install command", () => {
     t.mock.method(
       installer,
       "install",
-      (
-        (values) => () =>
-          values.shift()
-      )([cancelled.promise, retired.promise]),
+      globalThis.mockResult.sequence([cancelled.promise, retired.promise]),
     );
     const first = main.installTypst();
     const notification = lumine.notifications.addInfo.mock.calls.at(0).result;
