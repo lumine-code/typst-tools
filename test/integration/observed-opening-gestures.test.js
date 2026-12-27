@@ -442,4 +442,31 @@ describe("typst-tools observed file opening gestures", () => {
       );
     }
   });
+
+  it("uses the previous launcher and opener before withdrawal callbacks finish", () => {
+    const main = lumine.packages.getActivePackage("typst-tools").mainModule;
+    for (const [name, callback, read] of [
+      ["launcher", main.consumeLauncher, () => main.getLauncher()],
+      ["open-external", main.consumeOpenExternal, () => main.getOpenExternal()],
+    ]) {
+      const hub = new lumine.packages.serviceHub.constructor();
+      const previous = read();
+      const service = {};
+      let observed;
+      try {
+        hub.consume(name, "^1", () => ({
+          dispose() {
+            observed = read();
+          },
+        }));
+        hub.consume(name, "^1", callback.bind(main));
+        const latest = hub.provide(name, "1.0.0", service);
+        assert.equal(read(), service);
+        latest.dispose();
+        assert.equal(observed, previous);
+      } finally {
+        hub.clear();
+      }
+    }
+  });
 });
