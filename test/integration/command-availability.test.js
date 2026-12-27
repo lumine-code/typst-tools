@@ -19,7 +19,7 @@ describe("typst-tools command availability", () => {
       "compile",
       "interrupt",
       "interrupt-all",
-      "watch",
+      "toggle-compile-on-save",
       "clear-all-observed-files",
       "clean-linter",
     ])
@@ -43,7 +43,7 @@ describe("typst-tools command availability", () => {
     assert.equal(can("compile"), false);
     assert.equal(can("interrupt"), true);
     assert.equal(can("interrupt-all"), true);
-    assert.equal(can("watch"), true);
+    assert.equal(can("toggle-compile-on-save"), true);
     assert.equal(expensive.mock.callCount(), 0);
     assert.equal(text.mock.callCount(), 0);
     assert.equal(main.observedFilesList, null);

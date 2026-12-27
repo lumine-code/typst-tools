@@ -92,7 +92,7 @@ describe("typst-tools", () => {
         .map((command) => command.name);
       for (const name of [
         "typst-tools:compile",
-        "typst-tools:watch",
+        "typst-tools:toggle-compile-on-save",
         "typst-tools:open-pdf",
         "typst-tools:interrupt",
         "typst-tools:interrupt-all",

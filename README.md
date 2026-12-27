@@ -58,7 +58,7 @@ Commands available in `lumine-workspace`:
 - `typst-tools:observed-files`: list the files observed for compile-on-save,
 - `typst-tools:clear-all-observed-files`: stop observing every file at once,
 - `typst-tools:compile`: compile the current Typst document,
-- `typst-tools:watch`: toggle compile-on-save mode for the current file,
+- `typst-tools:toggle-compile-on-save`: toggle compile-on-save mode for the current file,
 - `typst-tools:interrupt`: stop the current build process for the active file,
 - `typst-tools:interrupt-all`: stop all running build processes,
 - `typst-tools:clean-linter`: clear all linter messages,

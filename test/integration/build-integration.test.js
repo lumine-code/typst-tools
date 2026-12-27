@@ -538,7 +538,10 @@ describe("Typst compilation through Tasks", () => {
     assert.equal(main.build, null);
     assert.deepEqual(main.getCompileOnSaveFiles(), []);
     assert.equal(lumine.commands.canDispatch(editor.getElement(), "typst-tools:compile"), false);
-    assert.equal(lumine.commands.canDispatch(editor.getElement(), "typst-tools:watch"), false);
+    assert.equal(
+      lumine.commands.canDispatch(editor.getElement(), "typst-tools:toggle-compile-on-save"),
+      false,
+    );
   });
 
   it("builds one external source edit without repeating for output writes or duplicate observation hints", async (t) => {

@@ -159,7 +159,7 @@ describe("Typst document commands with shared Tasks controls", () => {
   it("toggles observation for the focused PDF source", async (t) => {
     showPdf();
     const observe = t.mock.method(main, "setCompileOnSaveForFile", () => true);
-    await lumine.commands.dispatch(pdfElement, "typst-tools:watch");
+    await lumine.commands.dispatch(pdfElement, "typst-tools:toggle-compile-on-save");
     assert.deepEqual(globalThis.callArgs(observe), [[sourcePath, true]]);
   });
 

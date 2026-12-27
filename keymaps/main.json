@@ -3,9 +3,9 @@
   // tasklist-tools. The handlers act on the file the grammar belongs to.
   "lumine-text-editor[data-grammar~=\"typst\"]:not([mini])": {
     "f5": "typst-tools:compile",
-    "alt-f5": "typst-tools:watch",
+    "alt-f5": "typst-tools:toggle-compile-on-save",
     "f12": "typst-tools:compile",
-    "alt-f12": "typst-tools:watch",
+    "alt-f12": "typst-tools:toggle-compile-on-save",
     "ctrl-f5": "typst-tools:interrupt",
     "f6": "typst-tools:clean-linter",
     "ctrl-f6": "typst-tools:interrupt-all",

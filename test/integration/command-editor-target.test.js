@@ -77,13 +77,14 @@ describe("Typst compile command editor target", () => {
     assert.deepEqual(globalThis.callArgs(main.runCompilation), [[files[1]], [files[0]]]);
   });
   it("watches the dispatch editor instead of the active file", async () => {
-    await lumine.commands.dispatch(first.element, "typst-tools:watch");
+    await lumine.commands.dispatch(first.element, "typst-tools:toggle-compile-on-save");
     assert.equal(main.isCompileOnSaveEnabledForFile(files[0]), true);
     assert.equal(main.isCompileOnSaveEnabledForFile(files[1]), false);
   });
 
   it("reports the saved target's compile-on-save policy and refreshes aliases after direct changes", (t) => {
-    const state = (target) => lumine.commands.getCommandState("typst-tools:watch", { target });
+    const state = (target) =>
+      lumine.commands.getCommandState("typst-tools:toggle-compile-on-save", { target });
     const invalidate = t.mock.method(lumine.commands, "invalidateAvailability");
     assert.deepEqual(state(first.element), { type: "checkbox", checked: false });
     assert.equal(main.setCompileOnSaveForFile(files[0], true), true);
