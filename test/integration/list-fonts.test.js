@@ -84,7 +84,7 @@ describe("Typst font enumeration", () => {
     assert.deepEqual(globalThis.callArgs(lumine.notifications.addError), []);
     globalThis.assertCalledWith(lumine.notifications.addInfo, "Available Fonts", {
       detail: '["owned-option","fonts"]\n',
-      dismissable: true,
+      persistent: true,
     });
   });
 
@@ -98,7 +98,7 @@ describe("Typst font enumeration", () => {
         "Available Fonts",
         {
           detail: "New Font\n",
-          dismissable: true,
+          persistent: true,
         },
       ],
     ]);
@@ -118,7 +118,7 @@ describe("Typst font enumeration", () => {
         "Available Fonts",
         {
           detail: "New Generation Font\n",
-          dismissable: true,
+          persistent: true,
         },
       ],
     ]);
@@ -138,7 +138,7 @@ describe("Typst font enumeration", () => {
           "Failed to list fonts",
           {
             detail: "Typst timed out while listing fonts.",
-            dismissable: true,
+            persistent: true,
           },
         ],
       ]);

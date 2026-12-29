@@ -199,7 +199,7 @@ describe("typst-tools PDF opening notifications", () => {
     await mainModule._openPdfDirect(pdfPath);
     globalThis.assertCalledWith(lumine.notifications.addError, "Failed to open output file", {
       detail: "Cannot read PDF",
-      dismissable: true,
+      persistent: true,
     });
   });
 
