@@ -247,9 +247,26 @@ describe("Typst install command", () => {
     await first;
     assert.equal(lumine.notifications.addError.mock.callCount(), 0);
     assert.equal(lumine.notifications.addSuccess.mock.callCount(), 1);
+    const [previous, current] = lumine.notifications.addInfo.mock.calls;
+    const { sequence } = current.arguments[1];
+    assert.equal(typeof sequence, "symbol");
+    assert.notEqual(previous.arguments[1].sequence, sequence);
+    assert.equal(lumine.notifications.addSuccess.mock.calls[0].arguments[1].sequence, sequence);
     for (const { result } of lumine.notifications.addInfo.mock.calls) {
       assert.equal(result.isDismissed(), true);
     }
+  });
+
+  it("links a failed install to its own progress notification", async (t) => {
+    t.mock.method(installer, "install", async () => {
+      throw new Error("Installation failed");
+    });
+    await main.installTypst();
+    const progress = lumine.notifications.addInfo.mock.calls.at(-1).result;
+    const failure = lumine.notifications.addError.mock.calls.at(-1);
+    assert.equal(typeof failure.arguments[1].sequence, "symbol");
+    assert.equal(failure.arguments[1].sequence, progress.getOptions().sequence);
+    assert.equal(progress.isDismissed(), true);
   });
 
   it("cancels from the notification or on deactivation and discards late results", async (t) => {
